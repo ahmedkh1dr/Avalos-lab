@@ -1,8 +1,9 @@
 /* =====================================================================
    AVALOS LAB — SERVER SETTINGS
    ---------------------------------------------------------------------
-   Who can sign in as a teacher: the accounts in teacherEmails — or, while
-   anyoneCanBeTeacher is true, everyone.
+   Who can sign in as a teacher: the accounts in teacherEmails, plus — while
+   anyoneCanBeTeacher is true — the first accounts to choose "I'm a teacher",
+   up to maxTeachers teachers in total.
 
    You can also (or instead) set these in Vercel → Settings →
    Environment Variables:
@@ -16,8 +17,14 @@ module.exports = {
   // e.g. ["m.avalos@myschool.org"]
   teacherEmails: [],
 
-  // TEMPORARY: true = ANY Google account can choose "I'm a teacher".
-  // Set to false once teacherEmails is filled in, so only those accounts can.
-  // (Vercel env var ANYONE_CAN_BE_TEACHER=true/false overrides this.)
+  // true = any Google account can choose "I'm a teacher" while there are
+  // free teacher places (see maxTeachers). Set to false to allow ONLY the
+  // accounts in teacherEmails. (Env var ANYONE_CAN_BE_TEACHER overrides.)
   anyoneCanBeTeacher: true,
+
+  // The most teacher accounts the site will ever have. The first accounts to
+  // sign in as a teacher take the places; after that new ones are refused.
+  // To free a place, remove the email from the "teachers" set in the database
+  // (Upstash → Data Browser → teachers). (Env var MAX_TEACHERS overrides.)
+  maxTeachers: 3,
 };

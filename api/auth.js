@@ -29,8 +29,14 @@ module.exports = L.handler({
     const p = await verifyGoogle(body.credential);
     const email = String(p.email).toLowerCase();
 
-    if (role === "teacher" && !L.canBeTeacher(email)) {
-      throw new L.HttpError(403, `${email} isn't registered as a teacher. If you're a student, go back and choose "I'm a student".`, "not-teacher");
+    if (role === "teacher") {
+      const seat = await L.claimTeacherSeat(email);
+      if (!seat.ok && seat.reason === "full") {
+        throw new L.HttpError(403, `Avalos Lab already has its ${L.MAX_TEACHERS} teachers, so ${email} can't be added as a teacher. If you're a student, go back and choose "I'm a student".`, "teachers-full");
+      }
+      if (!seat.ok) {
+        throw new L.HttpError(403, `${email} isn't registered as a teacher. If you're a student, go back and choose "I'm a student".`, "not-teacher");
+      }
     }
 
     const now = new Date().toISOString();

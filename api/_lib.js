@@ -7,6 +7,7 @@
      hw               HASH homeworkId -> JSON homework
      att:<email>      HASH attemptId  -> JSON attempt
      done:<email>     HASH homeworkId -> ISO date (ticked "done" by the student)
+     teachers         SET of emails holding a teacher place (max MAX_TEACHERS)
 */
 const crypto = require("crypto");
 const CONFIG = require("./_config");
@@ -56,7 +57,30 @@ function hashObject(flat) {
 const ENV_OPEN = String(process.env.ANYONE_CAN_BE_TEACHER || "").toLowerCase();
 const OPEN_TEACHERS = ENV_OPEN ? ENV_OPEN === "true" : !!CONFIG.anyoneCanBeTeacher;
 const isTeacherEmail = (email) => TEACHERS.includes(String(email || "").toLowerCase());
-const canBeTeacher = (email) => OPEN_TEACHERS || isTeacherEmail(email);
+const MAX_TEACHERS = Math.max(1, Number(process.env.MAX_TEACHERS || CONFIG.maxTeachers || 3));
+
+/* Teacher places are kept in the Redis set "teachers".
+   claimTeacherSeat: called at teacher sign-in. Listed emails always get in.
+   Others get in only if they already hold a place, or a place is free. */
+async function claimTeacherSeat(email) {
+  email = String(email).toLowerCase();
+  const listed = isTeacherEmail(email);
+  if (!listed && !OPEN_TEACHERS) return { ok: false, reason: "not-listed" };
+  const [added, count] = await redis([["SADD", "teachers", email], ["SCARD", "teachers"]]);
+  if (listed || Number(added) === 0) return { ok: true };
+  if (Number(count) > MAX_TEACHERS) {
+    await redis([["SREM", "teachers", email]]);
+    return { ok: false, reason: "full" };
+  }
+  return { ok: true };
+}
+/* Re-checked on every teacher request: still listed, or still holds a place. */
+async function isTeacherNow(email) {
+  if (isTeacherEmail(email)) return true;
+  if (!OPEN_TEACHERS) return false;
+  const [m] = await redis([["SISMEMBER", "teachers", String(email).toLowerCase()]]);
+  return Number(m) === 1;
+}
 const newId = (bytes = 6) => crypto.randomBytes(bytes).toString("hex");
 const str = (v, max) => String(v == null ? "" : v).trim().slice(0, max);
 const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ""));
@@ -73,8 +97,8 @@ async function getSession(req) {
   const [raw] = await redis([["GET", `sess:${token}`]]);
   const s = parse(raw);
   if (!s || !s.email) return null;
-  // A teacher removed from the list loses teacher access immediately.
-  if (s.role === "teacher" && !canBeTeacher(s.email)) return null;
+  // A teacher removed from the list / places loses teacher access immediately.
+  if (s.role === "teacher" && !(await isTeacherNow(s.email))) return null;
   return { ...s, token };
 }
 
@@ -107,6 +131,6 @@ function handler(methods) {
 
 module.exports = {
   CLIENT_ID, TOKENINFO, SESSION_TTL, HttpError,
-  redis, parse, hashValues, hashObject, isTeacherEmail, canBeTeacher, newId, str, isDate,
+  redis, parse, hashValues, hashObject, isTeacherEmail, claimTeacherSeat, MAX_TEACHERS, newId, str, isDate,
   tokenFrom, getSession, requireSession, readBody, handler,
 };

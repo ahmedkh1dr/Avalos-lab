@@ -29,15 +29,20 @@ module.exports = L.handler({
     }
 
     // teacher
-    const [hw, emails] = await L.redis([["HGETALL", "hw"], ["SMEMBERS", "users"]]);
+    const [hw, emails, seats] = await L.redis([["HGETALL", "hw"], ["SMEMBERS", "users"], ["SMEMBERS", "teachers"]]);
     const all = emails || [];
     const cmds = [];
     all.forEach((e) => cmds.push(["GET", `user:${e}`], ["HGETALL", `att:${e}`], ["HGETALL", `done:${e}`]));
     const out = cmds.length ? await L.redis(cmds) : [];
-    const students = all.map((e, i) => {
+    const profiles = all.map((e, i) => {
       const p = L.parse(out[i * 3]) || { email: e, name: e };
       return { ...p, attempts: L.hashValues(out[i * 3 + 1]), hwDone: L.hashObject(out[i * 3 + 2]) };
-    }).filter((p) => (p.roles ? p.roles.includes("student") : !L.isTeacherEmail(p.email)));
-    res.status(200).json({ homework: L.hashValues(hw), students });
+    });
+    const students = profiles.filter((p) => (p.roles ? p.roles.includes("student") : !L.isTeacherEmail(p.email)));
+    const teachers = (seats || []).map((e) => {
+      const p = profiles.find((x) => x.email === e) || { email: e, name: e };
+      return { email: p.email, name: p.name, firstName: p.firstName, picture: p.picture, lastSeen: p.lastSeen };
+    });
+    res.status(200).json({ homework: L.hashValues(hw), students, teachers, maxTeachers: L.MAX_TEACHERS });
   },
 });

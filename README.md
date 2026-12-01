@@ -23,12 +23,11 @@ The **player** has 🎯 *Practice* mode (pause, rewind, 0.75–1.25× speed) and
 2. **Connect** it to the avalos-lab project (all environments). This adds `KV_REST_API_URL` and `KV_REST_API_TOKEN` (or `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN`) as environment variables.
 3. **Deployments** → latest → **Redeploy**, so the site picks them up.
 
-### 2. Teacher accounts
-**Right now `anyoneCanBeTeacher` is `true` in `api/_config.js`: any Google account can choose "I'm a teacher".** To lock it down:
-1. Add the teacher Google emails to `teacherEmails` in `api/_config.js` (or set `TEACHER_EMAILS` = `a@x.com,b@y.com` in Vercel → Settings → Environment Variables).
-2. Set `anyoneCanBeTeacher: false` (or `ANYONE_CAN_BE_TEACHER=false` in Vercel) and redeploy.
+### 2. Teacher accounts (max 3)
+There are **3 teacher places** (`maxTeachers` in `api/_config.js`, or `MAX_TEACHERS` in Vercel). The first 3 Google accounts to sign in as "I'm a teacher" take them; after that, new accounts are refused (they can still sign in as students). Teachers see who holds the places on their dashboard.
 
-Anyone who isn't on the list then loses teacher access straight away, even if they're already signed in.
+- **Free a place:** Vercel → Storage → avalos-lab-db → Open in Upstash → Data Browser → key `teachers` → remove the email (or run `SREM teachers someone@gmail.com` in the Upstash CLI). That person is signed out of the teacher side immediately.
+- **Lock to named accounts only:** put the emails in `teacherEmails` and set `anyoneCanBeTeacher: false` (or `ANYONE_CAN_BE_TEACHER=false` in Vercel). Listed accounts always get in.
 
 ### 3. Google sign-in (already done)
 The OAuth Client ID is in `js/config.js` and `api/_config.js`. In Google Cloud → Google Auth Platform it must have `https://avalos-lab.vercel.app` as an *Authorised JavaScript origin*, `avalos-lab.vercel.app` as an authorised domain, and the app must be **published** (Audience → Publish app). Privacy policy: `/privacy.html`, terms: `/terms.html`.

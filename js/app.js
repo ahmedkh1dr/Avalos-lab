@@ -21,7 +21,7 @@
   const isTeacher = () => !!ME && ME.role === "teacher";
 
   /* Data from the server */
-  const DB = { homework: [], attempts: [], hwDone: {}, students: [] };
+  const DB = { homework: [], attempts: [], hwDone: {}, students: [], teachers: [], maxTeachers: 3 };
 
   /* ------------------------------------------------------------------
      Helpers
@@ -116,6 +116,8 @@
     DB.homework = (d.homework || []).sort((a, b) => (b.set || "").localeCompare(a.set || "") || (b.createdAt || "").localeCompare(a.createdAt || ""));
     DB.attempts = (d.attempts || []).sort((a, b) => a.date.localeCompare(b.date));
     DB.hwDone = d.hwDone || {};
+    DB.teachers = d.teachers || [];
+    DB.maxTeachers = d.maxTeachers || 3;
     DB.students = (d.students || []).map((s) => ({ ...s, attempts: (s.attempts || []).sort((a, b) => a.date.localeCompare(b.date)) }))
       .sort((a, b) => String(a.name).localeCompare(String(b.name)));
   }
@@ -867,6 +869,14 @@
           : `<p class="muted" style="margin-top:.6rem">Nothing yet. When students save a score it shows up here.</p>`}
         </section>
       </div>
+
+      <section class="card" style="margin-top:1.25rem">
+        <div class="row"><h2>👩‍🏫 Teachers</h2><span class="spacer"></span><span class="tag ${DB.teachers.length >= DB.maxTeachers ? "amber" : ""}">${DB.teachers.length} of ${DB.maxTeachers} places used</span></div>
+        <div class="teacher-seats">
+          ${DB.teachers.map((t) => `<div class="activity-row">${avatar(t)}<div><strong>${esc(t.name)}</strong>${t.email === ME.email ? ` <span class="tag">You</span>` : ""}<br><span class="small muted">${esc(t.email)}</span></div></div>`).join("")}
+          ${Array.from({ length: Math.max(0, DB.maxTeachers - DB.teachers.length) }, () => `<div class="activity-row seat-free"><span class="avatar sm"><b>＋</b></span><div><span class="muted">Free place</span><br><span class="small muted">The next account to sign in as a teacher takes it</span></div></div>`).join("")}
+        </div>
+      </section>
 
       ${!DB.students.length ? `
       <div class="callout info" style="margin-top:1.25rem">
