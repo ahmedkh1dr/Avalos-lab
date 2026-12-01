@@ -21,8 +21,10 @@ module.exports = L.handler({
         profile.lastSeen = now;
         await L.redis([["SET", `user:${s.email}`, JSON.stringify(profile)]]);
       }
+      const year = L.toYear(profile && profile.year);
       return res.status(200).json({
-        homework: L.hashValues(hw),
+        year,
+        homework: L.hashValues(hw).filter((h) => L.hwIsFor(h, year)),
         attempts: L.hashValues(att),
         hwDone: L.hashObject(done),
       });

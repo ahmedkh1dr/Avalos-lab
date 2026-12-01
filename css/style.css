@@ -364,3 +364,37 @@ table.results td { vertical-align: middle; }
 
 .teacher-seats { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: .75rem; margin-top: .75rem; }
 .seat-free .avatar { background: #ece6dc; color: var(--muted); }
+
+/* ---------- Year groups ---------- */
+.tag.year { background: #eaf1ff; color: #2350a8; }
+body.onboarding #nav, body.onboarding .nav-toggle { display: none; }
+.year-picker { max-width: 640px; margin: clamp(1rem, 6vh, 4rem) auto; text-align: center; padding: clamp(1.5rem, 4vw, 2.5rem); }
+.year-picker p { margin-left: auto; margin-right: auto; max-width: 46ch; }
+.year-emoji { font-size: 2.6rem; margin-bottom: .25rem; }
+.year-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .6rem; margin: 1.5rem 0 1rem; }
+@media (max-width: 620px) { .year-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.year-btn {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .1rem;
+  min-height: 84px; border: 2px solid var(--line); border-radius: 14px; background: #fff; font: inherit; color: var(--ink);
+  cursor: pointer; transition: border-color .15s, transform .1s, background .15s;
+}
+.year-btn span { font-size: .75rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
+.year-btn strong { font-size: 1.8rem; line-height: 1; }
+.year-btn:hover:not(:disabled) { border-color: var(--red); transform: translateY(-1px); }
+.year-btn.on { background: var(--ink); border-color: var(--ink); color: #fff; }
+.year-btn.on span { color: var(--gold); }
+.year-btn:focus-visible { outline: 3px solid rgba(200, 16, 46, .3); outline-offset: 2px; }
+.year-card { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.year-big { font-size: 1.4rem; }
+.year-chips { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .4rem; }
+.year-chip { margin: 0; font-weight: 400; cursor: pointer; position: relative; }
+.year-chip:hover span { border-color: var(--red); }
+.year-chip input { position: absolute; opacity: 0; pointer-events: none; }
+.year-chip span {
+  display: flex; flex-direction: column; align-items: center; padding: .5rem .3rem; min-height: 44px;
+  border: 2px solid var(--line); border-radius: 10px; background: #fff; font-weight: 700; font-size: .9rem; white-space: nowrap;
+}
+.year-chip small { font-weight: 500; font-size: .72rem; color: var(--muted); }
+.year-chip input:checked + span { background: var(--ink); border-color: var(--ink); color: #fff; }
+.year-chip input:checked + span small { color: var(--gold); }
+.year-chip input:focus-visible + span { outline: 3px solid rgba(200, 16, 46, .3); outline-offset: 1px; }

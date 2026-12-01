@@ -2,7 +2,7 @@
    Storage: Upstash Redis over its REST API (no npm packages needed).
    Keys:
      sess:<token>     JSON {email, role, name, firstName, picture}  (expires)
-     user:<email>     JSON profile {email, name, firstName, picture, firstSeen, lastSeen, logins, roles[]}
+     user:<email>     JSON profile {email, name, firstName, picture, firstSeen, lastSeen, logins, roles[], year}
      users            SET of emails that have signed in
      hw               HASH homeworkId -> JSON homework
      att:<email>      HASH attemptId  -> JSON attempt
@@ -84,6 +84,10 @@ async function isTeacherNow(email) {
 const newId = (bytes = 6) => crypto.randomBytes(bytes).toString("hex");
 const str = (v, max) => String(v == null ? "" : v).trim().slice(0, max);
 const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ""));
+const YEARS = [7, 8, 9, 10, 11, 12, 13];
+const toYear = (v) => { const n = Number(v); return YEARS.includes(n) ? n : null; };
+/* Homework with no years is for everyone; otherwise only for those year groups. */
+const hwIsFor = (hw, year) => !(hw.years && hw.years.length) || hw.years.includes(year);
 
 function tokenFrom(req) {
   const h = String(req.headers.authorization || "");
@@ -131,6 +135,6 @@ function handler(methods) {
 
 module.exports = {
   CLIENT_ID, TOKENINFO, SESSION_TTL, HttpError,
-  redis, parse, hashValues, hashObject, isTeacherEmail, claimTeacherSeat, MAX_TEACHERS, newId, str, isDate,
+  redis, parse, hashValues, hashObject, isTeacherEmail, claimTeacherSeat, MAX_TEACHERS, newId, str, isDate, YEARS, toYear, hwIsFor,
   tokenFrom, getSession, requireSession, readBody, handler,
 };

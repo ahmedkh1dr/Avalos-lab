@@ -21,7 +21,8 @@
   const isTeacher = () => !!ME && ME.role === "teacher";
 
   /* Data from the server */
-  const DB = { homework: [], attempts: [], hwDone: {}, students: [], teachers: [], maxTeachers: 3 };
+  const DB = { homework: [], attempts: [], hwDone: {}, students: [], teachers: [], maxTeachers: 3, year: null };
+  const YEARS = [7, 8, 9, 10, 11, 12, 13];
 
   /* ------------------------------------------------------------------
      Helpers
@@ -117,6 +118,7 @@
     DB.attempts = (d.attempts || []).sort((a, b) => a.date.localeCompare(b.date));
     DB.hwDone = d.hwDone || {};
     DB.teachers = d.teachers || [];
+    DB.year = d.year || null;
     DB.maxTeachers = d.maxTeachers || 3;
     DB.students = (d.students || []).map((s) => ({ ...s, attempts: (s.attempts || []).sort((a, b) => a.date.localeCompare(b.date)) }))
       .sort((a, b) => String(a.name).localeCompare(String(b.name)));
@@ -142,6 +144,16 @@
     else if (d != null && d <= 2) state = "soon";
     return { done, manual, donePapers, days: d, state };
   }
+
+  /* Year groups */
+  const hwIsFor = (hw, year) => !(hw.years && hw.years.length) || hw.years.includes(year);
+  function yearsLabel(h) {
+    const y = h.years || [];
+    if (y.length === 1) return `Year ${y[0]}`;
+    if (y.length > 1) return `Years ${y.slice(0, -1).join(", ")} & ${y[y.length - 1]}`;
+    return h.group || "All years";
+  }
+  const yearTag = (h) => `<span class="tag year">${esc(yearsLabel(h))}</span>`;
 
   function latestFor(hw, pid, attempts) {
     const l = attempts.filter((a) => a.paperId === pid && countsFor(hw, a));
@@ -350,7 +362,7 @@
       <article class="card hw ${s.state}">
         ${dateBlock(h.due)}
         <div>
-          <div class="tags" style="margin-bottom:.35rem">${dueTag(s)}${h.group ? `<span class="tag">${esc(h.group)}</span>` : ""}<span class="tag">${h.mode === "practice" ? "🎯 Practice mode" : "⏱ Exam mode"}</span></div>
+          <div class="tags" style="margin-bottom:.35rem">${dueTag(s)}<span class="tag">${h.mode === "practice" ? "🎯 Practice mode" : "⏱ Exam mode"}</span></div>
           <h3>${esc(h.title)}</h3>
           ${h.instructions ? `<p class="small" style="color:var(--ink-2)">${esc(h.instructions)}</p>` : ""}
           <p class="small muted" style="margin:0">${h.set ? `Set ${fmtDate(h.set)}` : ""}${h.set && h.due ? " · " : ""}${h.due ? `Due ${fmtDate(h.due, { weekday: "long", day: "numeric", month: "long" })}` : ""}</p>
@@ -415,6 +427,12 @@
         <p>Your scores are saved to your account, so they're here on any device you sign in on. Miss Avalos can see them too.</p>
       </div>
 
+      <div class="card year-card" style="margin-bottom:1.25rem">
+        <div><span class="muted small">Your year group</span><br><strong class="year-big">${DB.year ? `Year ${DB.year}` : "Not set"}</strong></div>
+        <span class="spacer"></span>
+        <button class="btn secondary sm" id="change-year">Change year</button>
+      </div>
+
       <div class="stats">
         <div class="stat"><div class="num">${atts.length}</div><div class="lbl">Attempts</div></div>
         <div class="stat"><div class="num">${papersDone}/${PAPERS.length}</div><div class="lbl">Papers tried</div></div>
@@ -467,6 +485,7 @@
         <a class="btn" href="#practice">Go to practice</a>
       </div>`}`;
 
+    $("#change-year").addEventListener("click", () => renderYearPicker(false));
     $$("[data-del]").forEach((b) => b.addEventListener("click", async () => {
       if (!(await ask("Delete this attempt? Miss Avalos won't see it any more."))) return;
       try {
@@ -484,6 +503,46 @@
         renderProgress(); updateBadge();
       } catch (e) { toast(e.message); }
     });
+  }
+
+  /* Year picker — shown after a student's first sign-in, and from My progress */
+  function renderYearPicker(first) {
+    if (cleanup) { try { cleanup(); } catch (e) { /* ignore */ } cleanup = null; }
+    document.body.classList.toggle("onboarding", !!first);
+    app.innerHTML = `
+      <section class="year-picker card">
+        <div class="year-emoji" aria-hidden="true">🎓</div>
+        <h1>${first ? `¡Bienvenido/a, ${esc(ME.firstName || "")}!` : "Change your year group"}</h1>
+        <p class="muted">What year are you in? Miss Avalos sets homework by year group, so this makes sure you see the right homework.</p>
+        <div class="year-grid" role="group" aria-label="Year group">
+          ${YEARS.map((y) => `<button class="year-btn ${DB.year === y ? "on" : ""}" data-year="${y}"><span>Year</span><strong>${y}</strong></button>`).join("")}
+        </div>
+        ${first ? `<p class="small muted">You can change this later in <em>My progress</em>.</p>` : `<button class="btn ghost sm" id="year-cancel">Cancel</button>`}
+      </section>`;
+    $$("[data-year]").forEach((b) => b.addEventListener("click", async () => {
+      const year = Number(b.dataset.year);
+      $$("[data-year]").forEach((x) => (x.disabled = true));
+      b.classList.add("on");
+      try {
+        await api("student", { method: "POST", body: { action: "setYear", year } });
+        await loadData();
+        updateYearPill();
+        document.body.classList.remove("onboarding");
+        toast(`Year ${year} saved ✓`);
+        if (first) { if (!location.hash || location.hash === "#home") route(); else location.hash = "#home"; }
+        else route();
+      } catch (e) {
+        $$("[data-year]").forEach((x) => (x.disabled = false));
+        toast(e.message);
+      }
+    }));
+    const c = $("#year-cancel");
+    if (c) c.addEventListener("click", route);
+    window.scrollTo(0, 0);
+  }
+  function updateYearPill() {
+    const pill = $(".role-pill");
+    if (pill && !isTeacher()) pill.textContent = DB.year ? `Student · Year ${DB.year}` : "Student";
   }
 
   /* ==================================================================
@@ -810,7 +869,7 @@
      TEACHER
   ================================================================== */
   function hwCompletion(hw) {
-    const rows = DB.students.map((s) => ({ s, st: hwStatus(hw, s.attempts, s.hwDone || {}) }));
+    const rows = DB.students.filter((s) => hwIsFor(hw, s.year)).map((s) => ({ s, st: hwStatus(hw, s.attempts, s.hwDone || {}) }));
     return { rows, done: rows.filter((r) => r.st.done).length, total: rows.length };
   }
 
@@ -852,7 +911,7 @@
           <div class="row"><h2>📌 Active homework</h2><span class="spacer"></span><a href="#homework" class="small">Manage →</a></div>
           ${active.length ? active.slice(0, 5).map((h) => { const c = hwCompletion(h); return `
             <div class="hw-paper" style="margin-top:.6rem;flex-wrap:wrap">
-              <div><strong>${esc(h.title)}</strong><br><span class="small muted">${h.due ? "Due " + fmtDate(h.due) : "No due date"}${h.group ? " · " + esc(h.group) : ""}</span></div>
+              <div><strong>${esc(h.title)}</strong><br><span class="small muted">${h.due ? "Due " + fmtDate(h.due) : "No due date"} · ${esc(yearsLabel(h))}</span></div>
               ${progressBar(c.done, c.total)}
             </div>`; }).join("")
           : `<p class="muted" style="margin-top:.6rem">No active homework. <a href="#homework">Set some →</a></p>`}
@@ -898,7 +957,7 @@
 
     const resultsTable = (h) => {
       const c = hwCompletion(h);
-      if (!c.total) return `<p class="small muted">No students have signed up yet.</p>`;
+      if (!c.total) return `<p class="small muted">${h.years && h.years.length ? `No students in ${esc(yearsLabel(h))} have signed up yet.` : "No students have signed up yet."}</p>`;
       return `
         <div class="table-wrap"><table class="results">
           <thead><tr><th>Student</th><th>Status</th>${(h.paperIds || []).map((pid) => `<th>${esc((paperById(pid) || {}).title || pid)}</th>`).join("")}</tr></thead>
@@ -926,10 +985,14 @@
               <div class="field"><label for="hw-set">Date set</label><input type="date" id="hw-set" value="${set}"></div>
               <div class="field"><label for="hw-due">Due date</label><input type="date" id="hw-due" value="${due}"></div>
             </div>
-            <div class="grid" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.75rem">
-              <div class="field"><label for="hw-group">Class <span class="hint">(optional)</span></label><input type="text" id="hw-group" maxlength="60" placeholder="e.g. Year 11"></div>
-              <div class="field"><label for="hw-mode">Mode</label><select id="hw-mode"><option value="exam">⏱ Exam (timed, 2 plays)</option><option value="practice">🎯 Practice (free)</option></select></div>
+            <div class="field">
+              <label>Who is it for?</label>
+              <div class="year-chips" role="group" aria-label="Year groups">
+                ${YEARS.map((y) => { const n = DB.students.filter((s) => s.year === y).length; return `<label class="year-chip"><input type="checkbox" value="${y}" data-hwyear><span>Year ${y}<small>${n} student${n === 1 ? "" : "s"}</small></span></label>`; }).join("")}
+              </div>
+              <p class="small muted" id="hw-who" style="margin:.4rem 0 0">No year picked = all students.</p>
             </div>
+            <div class="field"><label for="hw-mode">Mode</label><select id="hw-mode"><option value="exam">⏱ Exam (timed, 2 plays)</option><option value="practice">🎯 Practice (free)</option></select></div>
             <div class="field">
               <label>Papers</label>
               ${PAPERS.length ? `<div class="check-list">${PAPERS.map((p) => `<label class="check"><input type="checkbox" value="${esc(p.id)}" data-hwpaper> ${esc(p.title)}</label>`).join("")}</div>`
@@ -947,7 +1010,7 @@
               <div class="hw">
                 ${dateBlock(h.due)}
                 <div>
-                  <div class="tags" style="margin-bottom:.35rem">${past ? `<span class="tag">Closed</span>` : `<span class="tag green">Active</span>`}${h.group ? `<span class="tag">${esc(h.group)}</span>` : ""}<span class="tag">${h.mode === "practice" ? "🎯 Practice" : "⏱ Exam"}</span></div>
+                  <div class="tags" style="margin-bottom:.35rem">${past ? `<span class="tag">Closed</span>` : `<span class="tag green">Active</span>`}${yearTag(h)}<span class="tag">${h.mode === "practice" ? "🎯 Practice" : "⏱ Exam"}</span></div>
                   <h3>${esc(h.title)}</h3>
                   ${h.instructions ? `<p class="small" style="color:var(--ink-2)">${esc(h.instructions)}</p>` : ""}
                   <p class="small muted" style="margin:0 0 .5rem">Set ${fmtDate(h.set)}${h.due ? ` · due ${fmtDate(h.due)}` : ""} · ${(h.paperIds || []).map((pid) => esc((paperById(pid) || {}).title || pid)).join(", ")}</p>
@@ -961,6 +1024,14 @@
         </section>
       </div>`;
 
+    const who = () => {
+      const ys = $$("[data-hwyear]:checked").map((c) => Number(c.value));
+      const n = ys.length ? DB.students.filter((s) => ys.includes(s.year)).length : DB.students.length;
+      $("#hw-who").textContent = `${ys.length ? yearsLabel({ years: ys }) : "All students"} · ${n} student${n === 1 ? "" : "s"} will get this homework.`;
+    };
+    $$("[data-hwyear]").forEach((c) => c.addEventListener("change", who));
+    who();
+
     $("#hw-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       const title = $("#hw-title").value.trim();
@@ -972,7 +1043,7 @@
       try {
         const out = await api("teacher", { method: "POST", body: {
           action: "createHomework", title, paperIds,
-          set: $("#hw-set").value, due: $("#hw-due").value, group: $("#hw-group").value.trim(),
+          set: $("#hw-set").value, due: $("#hw-due").value, years: $$("[data-hwyear]:checked").map((c) => Number(c.value)),
           mode: $("#hw-mode").value, instructions: $("#hw-instr").value.trim(),
         } });
         DB.homework.unshift(out.homework);
@@ -1005,8 +1076,13 @@
       </div>
       ${DB.students.length ? `
         <div class="row" style="margin-bottom:1rem">
-          <input type="search" id="s-q" placeholder="Search by name or email…" value="${esc(q0)}" style="max-width:360px" aria-label="Search students">
-          <span class="spacer"></span><span class="muted small">${DB.students.length} student${DB.students.length === 1 ? "" : "s"}</span>
+          <input type="search" id="s-q" placeholder="Search by name or email…" value="${esc(q0)}" style="max-width:320px" aria-label="Search students">
+          <select id="s-year" style="max-width:190px" aria-label="Year group">
+            <option value="">All years</option>
+            ${YEARS.map((y) => { const n = DB.students.filter((s) => s.year === y).length; return `<option value="${y}" ${renderStudents.y === String(y) ? "selected" : ""}>Year ${y} (${n})</option>`; }).join("")}
+            <option value="none" ${renderStudents.y === "none" ? "selected" : ""}>Year not set (${DB.students.filter((s) => !s.year).length})</option>
+          </select>
+          <span class="spacer"></span><span class="muted small" id="s-count"></span>
         </div>
         <div id="s-list" class="stack"></div>` : `
         <div class="empty">
@@ -1022,21 +1098,26 @@
 
     const draw = () => {
       const q = $("#s-q").value.trim().toLowerCase();
-      renderStudents.q = q;
-      const list = DB.students.filter((s) => !q || `${s.name} ${s.email}`.toLowerCase().includes(q));
+      const yf = $("#s-year").value;
+      renderStudents.q = q; renderStudents.y = yf;
+      const list = DB.students.filter((s) => (!q || `${s.name} ${s.email}`.toLowerCase().includes(q))
+        && (!yf || (yf === "none" ? !s.year : s.year === Number(yf))))
+        .sort((a, b) => (a.year || 99) - (b.year || 99) || String(a.name).localeCompare(String(b.name)));
+      $("#s-count").textContent = `${list.length} student${list.length === 1 ? "" : "s"}`;
       $("#s-list").innerHTML = list.length ? list.map((s) => {
         const avg = avgPct(s.attempts);
-        const hwDone = DB.homework.filter((h) => hwStatus(h, s.attempts, s.hwDone || {}).done).length;
+        const forThem = DB.homework.filter((h) => hwIsFor(h, s.year));
+        const hwDone = forThem.filter((h) => hwStatus(h, s.attempts, s.hwDone || {}).done).length;
         const atts = s.attempts.slice().sort((a, b) => b.date.localeCompare(a.date));
         return `
           <details class="card student">
             <summary>
               ${avatar(s)}
-              <span class="student-id"><strong>${esc(s.name)}</strong><span class="small muted">${esc(s.email)}</span></span>
+              <span class="student-id"><strong>${esc(s.name)} ${s.year ? `<span class="tag year">Year ${s.year}</span>` : `<span class="tag amber">No year</span>`}</strong><span class="small muted">${esc(s.email)}</span></span>
               <span class="student-stats">
                 <span><strong>${s.attempts.length}</strong><span class="small muted">attempts</span></span>
                 <span><strong>${avg == null ? "–" : avg + "%"}</strong><span class="small muted">average</span></span>
-                <span><strong>${hwDone}/${DB.homework.length}</strong><span class="small muted">homework</span></span>
+                <span><strong>${hwDone}/${forThem.length}</strong><span class="small muted">homework</span></span>
                 <span><strong>${fmtWhen(s.lastSeen)}</strong><span class="small muted">last active</span></span>
               </span>
             </summary>
@@ -1053,9 +1134,10 @@
                 </tr>`).join("")}</tbody></table></div>` : `<p class="muted">No attempts yet.</p>`}
             </div>
           </details>`;
-      }).join("") : `<p class="muted">No students match "${esc(q)}".</p>`;
+      }).join("") : `<p class="muted">No students match.</p>`;
     };
     $("#s-q").addEventListener("input", draw);
+    $("#s-year").addEventListener("change", draw);
     draw();
   }
 
@@ -1164,7 +1246,11 @@
       app.innerHTML = `<div class="empty"><div class="icon">⚠️</div><h2>Couldn't load your data</h2><p>${esc(e.message)}</p><button class="btn" onclick="location.reload()">Try again</button></div>`;
       return;
     }
-    window.addEventListener("hashchange", route);
+    window.addEventListener("hashchange", () => { if (!document.body.classList.contains("onboarding")) route(); });
+    if (!isTeacher()) {
+      updateYearPill();
+      if (!DB.year) return renderYearPicker(true);
+    }
     route();
   }
 

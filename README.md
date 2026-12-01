@@ -11,8 +11,10 @@ Sign-in starts with **"I'm a student" / "I'm a teacher"**, then **Sign in with G
 |---|---|
 | **Inicio** — homework due, stats | **Dashboard** — active homework with completion, recent activity, class average |
 | **Practice** — every paper, filters | **Homework** — set homework (saved instantly), see who's done it and their scores, delete |
-| **Homework** — what's set, what's due/overdue | **Students** — everyone who's signed in, their attempts, average, homework done, last active |
+| **Homework** — what's set for their year, what's due/overdue | **Students** — everyone who's signed in, by year group, with attempts, average, homework done, last active |
 | **My progress** — scores, chart, per-theme averages | **Papers** — preview any paper as students see it; form that prepares new paper entries |
+
+**Year groups:** after their first sign-in, students pick Year 7–13 (changeable in *My progress*). Teachers set homework for one or more year groups (or everyone), see how many students are in each, and students only see homework for their year. Completion and results count only the targeted years.
 
 The **player** has 🎯 *Practice* mode (pause, rewind, 0.75–1.25× speed) and ⏱ *Exam* mode (5 min reading time + exam time, 2 plays per track, no rewinding). The mark scheme stays locked until the student finishes. Scores save to their account and the teacher sees them automatically. Teachers get a preview with the mark scheme unlocked and nothing saved.
 

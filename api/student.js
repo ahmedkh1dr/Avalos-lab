@@ -3,6 +3,7 @@
    action "deleteAttempt"  {id}
    action "clear"          delete all my scores and ticks
    action "hwDone"         {hwId, done: true|false}
+   action "setYear"        {year: 7..13}
 */
 const L = require("./_lib");
 
@@ -49,6 +50,16 @@ module.exports = L.handler({
         if (!hwId) throw new L.HttpError(400, "Missing homework.");
         await L.redis([b.done ? ["HSET", `done:${me}`, hwId, new Date().toISOString()] : ["HDEL", `done:${me}`, hwId]]);
         return res.status(200).json({ ok: true });
+      }
+      case "setYear": {
+        const year = L.toYear(b.year);
+        if (!year) throw new L.HttpError(400, "Choose a year from 7 to 13.");
+        const [raw] = await L.redis([["GET", `user:${me}`]]);
+        const profile = L.parse(raw) || { email: me, name: s.name, firstName: s.firstName, picture: s.picture };
+        profile.year = year;
+        profile.yearSetAt = new Date().toISOString();
+        await L.redis([["SET", `user:${me}`, JSON.stringify(profile)], ["SADD", "users", me]]);
+        return res.status(200).json({ year });
       }
       default:
         throw new L.HttpError(400, "Unknown action.");

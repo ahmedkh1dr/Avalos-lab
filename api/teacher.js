@@ -1,5 +1,5 @@
 /* /api/teacher  POST {action, ...}  — teachers only (email must be on the teacher list).
-   action "createHomework" {title, group, set, due, paperIds[], mode, instructions}
+   action "createHomework" {title, years[], set, due, paperIds[], mode, instructions}
    action "deleteHomework" {id}
 */
 const L = require("./_lib");
@@ -21,7 +21,7 @@ module.exports = L.handler({
         const hw = {
           id: "h" + L.newId(6),
           title,
-          group: L.str(b.group, 60),
+          years: [...new Set((Array.isArray(b.years) ? b.years : []).map(L.toYear).filter(Boolean))].sort((x, y) => x - y),
           set: b.set || new Date().toISOString().slice(0, 10),
           due: b.due || "",
           paperIds,
