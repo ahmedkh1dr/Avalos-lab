@@ -8,6 +8,7 @@
      att:<email>      HASH attemptId  -> JSON attempt
      done:<email>     HASH homeworkId -> ISO date (ticked "done" by the student)
      teachers         SET of emails holding a teacher place (max MAX_TEACHERS)
+     papers           HASH paperId -> JSON paper uploaded by a teacher (files in Vercel Blob)
 */
 const crypto = require("crypto");
 const CONFIG = require("./_config");

@@ -10,11 +10,12 @@ module.exports = L.handler({
     const now = new Date().toISOString();
 
     if (s.role === "student") {
-      const [hw, att, done, rawUser] = await L.redis([
+      const [hw, att, done, rawUser, papers] = await L.redis([
         ["HGETALL", "hw"],
         ["HGETALL", `att:${s.email}`],
         ["HGETALL", `done:${s.email}`],
         ["GET", `user:${s.email}`],
+        ["HGETALL", "papers"],
       ]);
       const profile = L.parse(rawUser);
       if (profile) {
@@ -24,6 +25,7 @@ module.exports = L.handler({
       const year = L.toYear(profile && profile.year);
       return res.status(200).json({
         year,
+        papers: L.hashValues(papers),
         homework: L.hashValues(hw).filter((h) => L.hwIsFor(h, year)),
         attempts: L.hashValues(att),
         hwDone: L.hashObject(done),
@@ -31,7 +33,7 @@ module.exports = L.handler({
     }
 
     // teacher
-    const [hw, emails, seats] = await L.redis([["HGETALL", "hw"], ["SMEMBERS", "users"], ["SMEMBERS", "teachers"]]);
+    const [hw, emails, seats, papers] = await L.redis([["HGETALL", "hw"], ["SMEMBERS", "users"], ["SMEMBERS", "teachers"], ["HGETALL", "papers"]]);
     const all = emails || [];
     const cmds = [];
     all.forEach((e) => cmds.push(["GET", `user:${e}`], ["HGETALL", `att:${e}`], ["HGETALL", `done:${e}`]));
@@ -45,6 +47,6 @@ module.exports = L.handler({
       const p = profiles.find((x) => x.email === e) || { email: e, name: e };
       return { email: p.email, name: p.name, firstName: p.firstName, picture: p.picture, lastSeen: p.lastSeen };
     });
-    res.status(200).json({ homework: L.hashValues(hw), students, teachers, maxTeachers: L.MAX_TEACHERS });
+    res.status(200).json({ homework: L.hashValues(hw), papers: L.hashValues(papers), students, teachers, maxTeachers: L.MAX_TEACHERS });
   },
 });

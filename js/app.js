@@ -10,7 +10,13 @@
 (function () {
   "use strict";
 
-  const PAPERS = Array.isArray(window.AVALOS_PAPERS) ? window.AVALOS_PAPERS : [];
+  /* Papers = built-in ones (data/papers.js) + ones teachers uploaded (database) */
+  const BUILT_IN_PAPERS = Array.isArray(window.AVALOS_PAPERS) ? window.AVALOS_PAPERS : [];
+  let PAPERS = BUILT_IN_PAPERS.slice();
+  function setPapers() {
+    const up = (DB.papers || []).slice().sort((a, b) => (b.year || 0) - (a.year || 0) || (a.createdAt || "").localeCompare(b.createdAt || ""));
+    PAPERS = [...BUILT_IN_PAPERS.filter((p) => !up.some((u) => u.id === p.id)), ...up];
+  }
   const THEMES = window.AVALOS_THEMES || {};
   const READING_MINUTES = 5;
   const Auth = window.AvalosAuth;
@@ -21,7 +27,7 @@
   const isTeacher = () => !!ME && ME.role === "teacher";
 
   /* Data from the server */
-  const DB = { homework: [], attempts: [], hwDone: {}, students: [], teachers: [], maxTeachers: 3, year: null };
+  const DB = { homework: [], attempts: [], hwDone: {}, students: [], teachers: [], maxTeachers: 3, year: null, papers: [] };
   const YEARS = [7, 8, 9, 10, 11, 12, 13];
 
   /* ------------------------------------------------------------------
@@ -119,6 +125,8 @@
     DB.hwDone = d.hwDone || {};
     DB.teachers = d.teachers || [];
     DB.year = d.year || null;
+    DB.papers = d.papers || [];
+    setPapers();
     DB.maxTeachers = d.maxTeachers || 3;
     DB.students = (d.students || []).map((s) => ({ ...s, attempts: (s.attempts || []).sort((a, b) => a.date.localeCompare(b.date)) }))
       .sort((a, b) => String(a.name).localeCompare(String(b.name)));
@@ -1142,89 +1150,195 @@
   }
 
   function renderPapers() {
-    const slug = (s) => String(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
-      .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    const uploaded = PAPERS.filter((p) => p.uploaded);
+    const builtIn = PAPERS.filter((p) => !p.uploaded);
+    const usedIn = (pid) => DB.homework.filter((h) => (h.paperIds || []).includes(pid)).length;
+    const yearNow = new Date().getFullYear();
 
     app.innerHTML = `
       <div class="page-head">
         <h1>Papers</h1>
-        <p>The listening papers on the site. Open one to preview it exactly as students see it.</p>
+        <p>Upload listening papers here and they're available to students straight away. Open any paper to preview it exactly as students see it.</p>
       </div>
-      ${PAPERS.length ? `<div class="grid grid-3" style="margin-bottom:2rem">${PAPERS.map(paperCard).join("")}</div>`
-        : `<div class="empty" style="margin-bottom:2rem"><div class="icon">🎧</div><h2>No papers yet</h2><p>Add your first listening paper below.</p></div>`}
 
-      <section class="card">
-        <h2>🎧 Add a listening paper</h2>
-        <p class="small muted">Papers include audio and PDF files, so they're added to the site's files rather than typed in here. Fill this in, then send the files and the text below to whoever runs the site (or add them on GitHub: files into <code>papers/</code>, text into <code>data/papers.js</code>).</p>
-        <div class="grid grid-2" style="align-items:start">
-          <div>
-            <div class="field"><label for="p-title">Title</label><input type="text" id="p-title" placeholder="e.g. June 2023 — Paper 1 Listening"></div>
-            <div class="grid" style="grid-template-columns:repeat(3,minmax(0,1fr));gap:.75rem">
+      <div class="teacher-layout papers-layout">
+        <section class="card form-card">
+          <h2>＋ Add a listening paper</h2>
+          <form id="paper-form" novalidate>
+            <div class="field"><label for="p-title">Title</label><input type="text" id="p-title" maxlength="140" placeholder="e.g. June 2023 — Paper 1 Listening"></div>
+            <div class="grid" style="grid-template-columns:minmax(0,1.35fr) minmax(0,1.15fr) minmax(0,.9fr);gap:.6rem">
               <div class="field"><label for="p-type">Type</label><select id="p-type"><option>Past paper</option><option>Specimen</option><option>Practice</option><option>Exercise</option></select></div>
               <div class="field"><label for="p-series">Series</label><select id="p-series"><option>June</option><option>November</option><option>January</option><option>Specimen</option><option>Other</option></select></div>
-              <div class="field"><label for="p-year">Year</label><input type="number" id="p-year" value="${new Date().getFullYear() - 1}"></div>
+              <div class="field"><label for="p-year">Year</label><input type="number" id="p-year" inputmode="numeric" min="2000" max="2100" value="${yearNow - 1}"></div>
             </div>
-            <div class="grid" style="grid-template-columns:repeat(3,minmax(0,1fr));gap:.75rem">
-              <div class="field"><label for="p-marks">Total marks</label><input type="number" id="p-marks" value="40"></div>
-              <div class="field"><label for="p-time">Minutes</label><input type="number" id="p-time" value="35"></div>
-              <div class="field"><label for="p-plays">Plays / track</label><input type="number" id="p-plays" value="2" min="1"></div>
+            <div class="grid" style="grid-template-columns:repeat(3,minmax(0,1fr));gap:.6rem">
+              <div class="field"><label for="p-marks">Marks</label><input type="number" id="p-marks" inputmode="numeric" min="1" value="40"></div>
+              <div class="field"><label for="p-time">Minutes</label><input type="number" id="p-time" inputmode="numeric" min="1" value="35"></div>
+              <div class="field"><label for="p-plays">Plays</label><input type="number" id="p-plays" inputmode="numeric" min="1" max="10" value="2" title="How many times each recording can be played in exam mode"></div>
             </div>
-            <div class="field"><label>Themes</label>
-              <div class="row">${Object.entries(THEMES).map(([k, v]) => `<label class="check small" title="${esc(v)}"><input type="checkbox" value="${k}" data-ptheme> ${k}</label>`).join("")}</div>
+            <div class="field"><label>Themes <span class="hint">(optional)</span></label>
+              <div class="row" style="gap:.9rem">${Object.entries(THEMES).map(([k, v]) => `<label class="check small" title="${esc(v)}"><input type="checkbox" value="${k}" data-ptheme> ${k}</label>`).join("")}</div>
             </div>
-            <div class="field"><label>Audio tracks <span class="hint">(one file per question, or one for the whole paper)</span></label>
-              <div class="track-rows" id="p-tracks"></div>
-              <button class="btn secondary sm" id="p-add-track" type="button">+ Add track</button>
-            </div>
-            <div class="field"><label class="check"><input type="checkbox" id="p-has-tr"> There's a transcript PDF</label></div>
-            <div class="field"><label for="p-notes">Note to students <span class="hint">(optional)</span></label><input type="text" id="p-notes"></div>
-          </div>
-          <div>
-            <p class="small">Files needed in <code>papers/<span id="p-folder-show"></span>/</code>: <code>question-paper.pdf</code>, <code>mark-scheme.pdf</code><span id="p-tr-file"></span> and the audio files.</p>
-            <pre class="code" id="p-out"></pre>
-            <div class="row" style="margin-top:.6rem"><button class="btn" id="p-copy" type="button">📋 Copy</button></div>
-          </div>
-        </div>
-      </section>`;
 
-    const toJs = (obj) => JSON.stringify(obj, null, 2).replace(/^(\s*)"([a-zA-Z_][a-zA-Z0-9_]*)":/gm, "$1$2:") + ",";
-    const addTrackRow = () => {
-      const n = $$("#p-tracks .track-row").length + 1;
-      const row = document.createElement("div");
-      row.className = "track-row";
-      row.innerHTML = `
-        <input type="text" placeholder="Label" value="Question ${n}" data-tlabel aria-label="Track label">
-        <input type="text" placeholder="file name" value="track-${String(n).padStart(2, "0")}.mp3" data-tfile aria-label="Audio file name">
-        <button class="btn ghost sm" type="button" title="Remove">✕</button>`;
-      $("button", row).addEventListener("click", () => { row.remove(); pOut(); });
-      $$("input", row).forEach((i) => i.addEventListener("input", pOut));
-      $("#p-tracks").appendChild(row);
-    };
-    const pOut = () => {
-      const title = $("#p-title").value.trim() || "New listening paper";
-      const folder = slug(title) || "new-paper";
-      const base = `papers/${folder}/`;
-      const obj = {
-        id: folder, title, type: $("#p-type").value,
-        year: Number($("#p-year").value) || undefined, series: $("#p-series").value,
-        totalMarks: Number($("#p-marks").value) || 40, timeMinutes: Number($("#p-time").value) || 35,
-        playsPerTrack: Number($("#p-plays").value) || 2,
-        themes: $$("[data-ptheme]:checked").map((c) => c.value),
-        questionPaper: base + "question-paper.pdf", markScheme: base + "mark-scheme.pdf",
-        ...($("#p-has-tr").checked ? { transcript: base + "transcript.pdf" } : {}),
-        tracks: $$("#p-tracks .track-row").map((r) => ({ label: $("[data-tlabel]", r).value.trim(), src: base + $("[data-tfile]", r).value.trim() })),
-        notes: $("#p-notes").value.trim(),
-      };
-      $("#p-folder-show").textContent = folder;
-      $("#p-tr-file").innerHTML = $("#p-has-tr").checked ? ", <code>transcript.pdf</code>" : "";
-      $("#p-out").textContent = toJs(obj);
-    };
-    $$("#p-title, #p-type, #p-series, #p-year, #p-marks, #p-time, #p-plays, #p-has-tr, #p-notes, [data-ptheme]")
-      .forEach((el) => el.addEventListener("input", pOut));
-    $("#p-add-track").addEventListener("click", () => { addTrackRow(); pOut(); });
-    $("#p-copy").addEventListener("click", () => copyText($("#p-out").textContent));
-    addTrackRow();
-    pOut();
+            <div class="field">
+              <label>Audio <span class="hint">(one file for the whole paper, or one per question)</span></label>
+              <div id="p-tracks" class="file-rows"></div>
+              <label class="file-pick"><input type="file" id="p-audio" accept="audio/*,.mp3,.m4a,.wav" multiple><span>🎧 Choose audio files</span></label>
+            </div>
+            <div class="field">
+              <label>Question paper <span class="hint">(PDF)</span></label>
+              <label class="file-pick"><input type="file" id="p-qp" accept="application/pdf,.pdf"><span data-for="p-qp">📄 Choose PDF</span></label>
+            </div>
+            <div class="field">
+              <label>Mark scheme <span class="hint">(PDF)</span></label>
+              <label class="file-pick"><input type="file" id="p-ms" accept="application/pdf,.pdf"><span data-for="p-ms">✅ Choose PDF</span></label>
+            </div>
+            <div class="field">
+              <label>Transcript <span class="hint">(PDF, optional)</span></label>
+              <label class="file-pick"><input type="file" id="p-tr" accept="application/pdf,.pdf"><span data-for="p-tr">📝 Choose PDF</span></label>
+            </div>
+            <div class="field"><label for="p-notes">Note to students <span class="hint">(optional)</span></label><input type="text" id="p-notes" maxlength="300" placeholder="e.g. Section B is the hardest — take your time"></div>
+
+            <div id="p-progress" class="upload-progress" hidden></div>
+            <button class="btn" type="submit" id="p-submit" style="width:100%">Upload &amp; publish</button>
+          </form>
+        </section>
+
+        <section>
+          <h2 style="margin-bottom:.9rem">On the site <span class="muted">(${PAPERS.length})</span></h2>
+          ${PAPERS.length ? `<div class="stack">${[...uploaded.slice().sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || "")), ...builtIn].map((p) => {
+            const n = usedIn(p.id);
+            const files = [p.questionPaper && "question paper", p.markScheme && "mark scheme", p.transcript && "transcript"].filter(Boolean);
+            return `
+            <article class="card paper-row">
+              <div class="paper-row-main">
+                <div class="tags" style="margin-bottom:.3rem">
+                  <span class="tag dark">${esc(p.type || "Practice")}</span>
+                  ${p.year ? `<span class="tag">${esc(p.series ? p.series + " " : "")}${esc(p.year)}</span>` : ""}
+                  ${themeTags(p.themes)}
+                </div>
+                <h3><a href="#paper-${esc(p.id)}">${esc(p.title)}</a></h3>
+                <p class="small muted" style="margin:0">${(p.tracks || []).length} audio · ${esc(p.totalMarks || "?")} marks · ${esc(p.timeMinutes || "?")} min · ${files.length ? esc(files.join(", ")) : `<span style="color:var(--red)">no PDFs</span>`}${n ? ` · used in ${n} homework` : ""}${p.uploaded ? ` · added ${fmtDate(p.createdAt)}` : ""}</p>
+              </div>
+              <div class="paper-row-actions">
+                <a class="btn secondary sm" href="#paper-${esc(p.id)}">Preview</a>
+                ${p.uploaded ? `<button class="btn ghost sm" data-delpaper="${esc(p.id)}" style="color:var(--red)">Delete</button>` : `<span class="small muted" title="Added in the site's files (data/papers.js)">built-in</span>`}
+              </div>
+            </article>`; }).join("")}</div>`
+          : `<div class="empty"><div class="icon">🎧</div><h2>No papers yet</h2><p>Use the form to upload your first listening paper. Students will see it as soon as it's published.</p></div>`}
+        </section>
+      </div>`;
+
+    /* ---- audio track list ---- */
+    let tracks = []; // {file, label}
+    const baseName = (f) => f.name.replace(/\.[^.]+$/, "").replace(/_+/g, " ").replace(/\s*-+\s*/g, " – ").replace(/\s+/g, " ").replace(/^[\s–]+|[\s–]+$/g, "");
+    const fmtSize = (b) => (b > 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
+    function drawTracks() {
+      $("#p-tracks").innerHTML = tracks.map((t, i) => `
+        <div class="file-row">
+          <span class="file-num">${i + 1}</span>
+          <input type="text" value="${esc(t.label)}" data-tlabel="${i}" maxlength="80" aria-label="Name for audio ${i + 1}">
+          <span class="small muted file-size" title="${esc(t.file.name)}">${fmtSize(t.file.size)}</span>
+          <button type="button" class="btn ghost sm" data-tup="${i}" title="Move up" ${i === 0 ? "disabled" : ""}>↑</button>
+          <button type="button" class="btn ghost sm" data-tdel="${i}" title="Remove">✕</button>
+        </div>`).join("");
+      $$("[data-tlabel]").forEach((el) => el.addEventListener("input", () => { tracks[Number(el.dataset.tlabel)].label = el.value; }));
+      $$("[data-tup]").forEach((el) => el.addEventListener("click", () => { const i = Number(el.dataset.tup); [tracks[i - 1], tracks[i]] = [tracks[i], tracks[i - 1]]; drawTracks(); }));
+      $$("[data-tdel]").forEach((el) => el.addEventListener("click", () => { tracks.splice(Number(el.dataset.tdel), 1); drawTracks(); }));
+    }
+    $("#p-audio").addEventListener("change", (e) => {
+      const files = Array.from(e.target.files || []).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+      files.forEach((f) => tracks.push({ file: f, label: files.length === 1 && !tracks.length ? "Full recording" : baseName(f) }));
+      e.target.value = "";
+      drawTracks();
+    });
+    ["p-qp", "p-ms", "p-tr"].forEach((id) => $("#" + id).addEventListener("change", (e) => {
+      const f = e.target.files[0];
+      const span = $(`[data-for="${id}"]`);
+      span.textContent = f ? `📎 ${f.name} (${fmtSize(f.size)})` : span.dataset.label;
+      span.parentElement.classList.toggle("chosen", !!f);
+    }));
+    $$("[data-for]").forEach((s) => (s.dataset.label = s.textContent));
+
+    /* ---- upload & publish ---- */
+    const folderFor = (title) => (String(title).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 50) || "paper") + "-" + Math.random().toString(36).slice(2, 6);
+    const safeName = (name) => name.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "").slice(-100) || "file";
+
+    async function uploadOne(file, folder, row) {
+      if (!window.VercelBlobClient) throw new Error("The uploader didn't load. Reload the page and try again.");
+      const out = await window.VercelBlobClient.upload(`papers/${folder}/${safeName(file.name)}`, file, {
+        access: "public",
+        handleUploadUrl: "/api/upload",
+        headers: { Authorization: "Bearer " + Auth.token() },
+        multipart: file.size > 8 * 1048576,
+        onUploadProgress: ({ percentage }) => { row.querySelector("i").style.width = `${Math.round(percentage)}%`; },
+      });
+      row.classList.add("done");
+      row.querySelector("i").style.width = "100%";
+      return out.url;
+    }
+
+    $("#paper-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const title = $("#p-title").value.trim();
+      const qp = $("#p-qp").files[0], ms = $("#p-ms").files[0], tr = $("#p-tr").files[0];
+      if (!title) { toast("Give the paper a title"); $("#p-title").focus(); return; }
+      if (!tracks.length) { toast("Add at least one audio file"); return; }
+      if ((!qp || !ms) && !(await ask(`${!qp && !ms ? "No question paper or mark scheme" : !qp ? "No question paper" : "No mark scheme"} chosen. Publish without ${!qp && !ms ? "them" : "it"}?`, { okText: "Publish anyway" }))) return;
+
+      const jobs = [
+        ...tracks.map((t, i) => ({ key: "track" + i, file: t.file, label: `Audio ${i + 1}: ${t.label || t.file.name}` })),
+        qp && { key: "qp", file: qp, label: "Question paper" },
+        ms && { key: "ms", file: ms, label: "Mark scheme" },
+        tr && { key: "tr", file: tr, label: "Transcript" },
+      ].filter(Boolean);
+
+      const btn = $("#p-submit"), prog = $("#p-progress");
+      const form = $("#paper-form");
+      $$("input, select, button", form).forEach((el) => (el.disabled = true));
+      btn.textContent = "Uploading…";
+      prog.hidden = false;
+      prog.innerHTML = jobs.map((j) => `<div class="up-row" data-job="${j.key}"><span>${esc(j.label)}</span><b><i></i></b></div>`).join("");
+
+      const folder = folderFor(title);
+      const urls = {};
+      try {
+        for (const j of jobs) urls[j.key] = await uploadOne(j.file, folder, prog.querySelector(`[data-job="${j.key}"]`));
+        btn.textContent = "Publishing…";
+        const out = await api("teacher", { method: "POST", body: {
+          action: "createPaper", title,
+          type: $("#p-type").value, series: $("#p-series").value, year: $("#p-year").value,
+          totalMarks: $("#p-marks").value, timeMinutes: $("#p-time").value, playsPerTrack: $("#p-plays").value,
+          themes: $$("[data-ptheme]:checked").map((c) => c.value), notes: $("#p-notes").value.trim(),
+          questionPaper: urls.qp || "", markScheme: urls.ms || "", transcript: urls.tr || "",
+          tracks: tracks.map((t, i) => ({ label: t.label.trim() || `Track ${i + 1}`, src: urls["track" + i] })),
+        } });
+        DB.papers.push(out.paper);
+        setPapers();
+        toast("Paper published ✓ Students can see it now");
+        renderPapers();
+      } catch (err) {
+        $$("input, select, button", form).forEach((el) => (el.disabled = false));
+        btn.textContent = "Try again";
+        const msg = err && err.message ? err.message : "Upload failed";
+        toast(msg);
+        prog.insertAdjacentHTML("beforeend", `<p class="small" style="color:var(--red);margin:.4rem 0 0">⚠ ${esc(msg)}</p>`);
+      }
+    });
+
+    $$("[data-delpaper]").forEach((b) => b.addEventListener("click", async () => {
+      const p = paperById(b.dataset.delpaper);
+      const n = usedIn(b.dataset.delpaper);
+      if (!(await ask(`Delete "${p ? p.title : "this paper"}" and its files?${n ? ` It's used in ${n} homework — students won't be able to open it any more.` : ""} Students' past scores are kept.`, { okText: "Delete" }))) return;
+      b.disabled = true; b.textContent = "Deleting…";
+      try {
+        await api("teacher", { method: "POST", body: { action: "deletePaper", id: b.dataset.delpaper } });
+        DB.papers = DB.papers.filter((x) => x.id !== b.dataset.delpaper);
+        setPapers();
+        toast("Paper deleted");
+        renderPapers();
+      } catch (e) { b.disabled = false; b.textContent = "Delete"; toast(e.message); }
+    }));
   }
 
   /* ------------------------------------------------------------------

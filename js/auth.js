@@ -174,6 +174,7 @@
       }
     },
     user: () => user,
+    token: () => token,
     api,
     signOut,
   };

@@ -1,0 +1,14 @@
+{
+  "name": "avalos-lab",
+  "private": true,
+  "description": "Avalos Lab — IGCSE Spanish listening practice",
+  "scripts": {
+    "build:blob-client": "esbuild scripts/blob-client-entry.js --bundle --minify --format=iife --global-name=VercelBlobClient --platform=browser --outfile=js/vendor/blob-client.js"
+  },
+  "dependencies": {
+    "@vercel/blob": "^1.1.1"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
+}

@@ -35,13 +35,12 @@ There are **3 teacher places** (`maxTeachers` in `api/_config.js`, or `MAX_TEACH
 The OAuth Client ID is in `js/config.js` and `api/_config.js`. In Google Cloud → Google Auth Platform it must have `https://avalos-lab.vercel.app` as an *Authorised JavaScript origin*, `avalos-lab.vercel.app` as an authorised domain, and the app must be **published** (Audience → Publish app). Privacy policy: `/privacy.html`, terms: `/terms.html`.
 
 ## Adding a listening paper
-Papers include audio and PDFs, so they live in the repo:
-1. Put files in `papers/<folder>/`: `question-paper.pdf`, `mark-scheme.pdf`, optional `transcript.pdf`, and the `.mp3` tracks.
-2. Teacher side → **Papers** → fill in the form → copy the entry into `data/papers.js`.
-3. Push — Vercel deploys it.
+Teachers do it on the site: **Papers → Add a listening paper** → title, details, audio file(s), question paper, mark scheme (and transcript) → **Upload & publish**. Files go straight from the browser to **Vercel Blob** (needs a Blob store connected to the project: Vercel → Storage → Create → Blob, public access). The paper appears for students immediately. Teachers can preview or delete uploaded papers there too.
+
+Papers can also still be added the old way in `data/papers.js` + `papers/` (shown as "built-in").
 
 ## How it's built
-Plain HTML/CSS/JS (no build step) + three tiny Vercel serverless functions. No npm packages.
+Plain HTML/CSS/JS (no build step) + small Vercel serverless functions. The only package is `@vercel/blob` (Vercel's official file-storage library); its browser uploader is pre-bundled into `js/vendor/blob-client.js` (`npm run build:blob-client`).
 
 ```
 index.html          page shell + sign-in screen
@@ -58,7 +57,8 @@ api/_lib.js         Upstash Redis REST client, sessions, helpers
 api/auth.js         POST sign in (verifies Google token + role) · GET me · DELETE sign out
 api/data.js         GET: student → homework + own scores; teacher → homework + all students
 api/student.js      POST: save/delete scores, tick homework (students only, own data only)
-api/teacher.js      POST: create/delete homework (teachers only)
+api/teacher.js      POST: create/delete homework, publish/delete papers (teachers only)
+api/upload.js       issues short-lived upload tokens for Vercel Blob (teachers only)
 ```
 
 Security notes: Google ID tokens are verified on the server with Google's `tokeninfo` endpoint (audience must match the Client ID). Sessions are random 256-bit tokens stored in Redis (30 days). Teacher access is re-checked against the teacher list on every request. Audio/PDF files are static, so anyone with a file's exact URL can open it.
