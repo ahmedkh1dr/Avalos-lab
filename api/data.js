@@ -1,0 +1,43 @@
+/* /api/data  GET → everything the signed-in person needs.
+   Student: homework + their own attempts + their "done" ticks.
+   Teacher: homework + every student with their attempts and ticks.
+*/
+const L = require("./_lib");
+
+module.exports = L.handler({
+  async GET(req, res) {
+    const s = await L.requireSession(req);
+    const now = new Date().toISOString();
+
+    if (s.role === "student") {
+      const [hw, att, done, rawUser] = await L.redis([
+        ["HGETALL", "hw"],
+        ["HGETALL", `att:${s.email}`],
+        ["HGETALL", `done:${s.email}`],
+        ["GET", `user:${s.email}`],
+      ]);
+      const profile = L.parse(rawUser);
+      if (profile) {
+        profile.lastSeen = now;
+        await L.redis([["SET", `user:${s.email}`, JSON.stringify(profile)]]);
+      }
+      return res.status(200).json({
+        homework: L.hashValues(hw),
+        attempts: L.hashValues(att),
+        hwDone: L.hashObject(done),
+      });
+    }
+
+    // teacher
+    const [hw, emails] = await L.redis([["HGETALL", "hw"], ["SMEMBERS", "users"]]);
+    const studentEmails = (emails || []).filter((e) => !L.isTeacherEmail(e));
+    const cmds = [];
+    studentEmails.forEach((e) => cmds.push(["GET", `user:${e}`], ["HGETALL", `att:${e}`], ["HGETALL", `done:${e}`]));
+    const out = cmds.length ? await L.redis(cmds) : [];
+    const students = studentEmails.map((e, i) => {
+      const p = L.parse(out[i * 3]) || { email: e, name: e };
+      return { ...p, attempts: L.hashValues(out[i * 3 + 1]), hwDone: L.hashObject(out[i * 3 + 2]) };
+    });
+    res.status(200).json({ homework: L.hashValues(hw), students });
+  },
+});

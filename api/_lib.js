@@ -1,0 +1,109 @@
+/* Shared server helpers for Avalos Lab's API (Vercel serverless functions).
+   Storage: Upstash Redis over its REST API (no npm packages needed).
+   Keys:
+     sess:<token>     JSON {email, role, name, firstName, picture}  (expires)
+     user:<email>     JSON profile {email, name, firstName, picture, firstSeen, lastSeen, logins}
+     users            SET of emails that have signed in
+     hw               HASH homeworkId -> JSON homework
+     att:<email>      HASH attemptId  -> JSON attempt
+     done:<email>     HASH homeworkId -> ISO date (ticked "done" by the student)
+*/
+const crypto = require("crypto");
+const CONFIG = require("./_config");
+
+const CLIENT_ID = (process.env.GOOGLE_CLIENT_ID || CONFIG.googleClientId || "").trim();
+const TEACHERS = [...String(process.env.TEACHER_EMAILS || "").split(","), ...(CONFIG.teacherEmails || [])]
+  .map((s) => String(s).trim().toLowerCase())
+  .filter(Boolean);
+const R_URL = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || "";
+const R_TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || "";
+const TOKENINFO = process.env.GOOGLE_TOKENINFO_URL || "https://oauth2.googleapis.com/tokeninfo";
+const SESSION_TTL = 60 * 60 * 24 * 30; // 30 days
+
+class HttpError extends Error {
+  constructor(status, message, code) { super(message); this.status = status; this.code = code; }
+}
+
+async function redis(cmds) {
+  if (!R_URL || !R_TOKEN) {
+    throw new HttpError(503, "Avalos Lab's database isn't connected yet. The site admin needs to connect one in Vercel (Storage).", "no-db");
+  }
+  const r = await fetch(R_URL.replace(/\/$/, "") + "/pipeline", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${R_TOKEN}`, "Content-Type": "application/json" },
+    body: JSON.stringify(cmds),
+  });
+  if (!r.ok) throw new HttpError(502, "The database didn't respond. Please try again.");
+  const out = await r.json();
+  return out.map((x) => {
+    if (x && x.error) throw new HttpError(502, "Database error. Please try again.");
+    return x ? x.result : null;
+  });
+}
+
+const parse = (s) => { try { return JSON.parse(s); } catch (e) { return null; } };
+function hashValues(flat) {
+  const out = [];
+  for (let i = 0; i < (flat || []).length; i += 2) { const v = parse(flat[i + 1]); if (v) out.push(v); }
+  return out;
+}
+function hashObject(flat) {
+  const o = {};
+  for (let i = 0; i < (flat || []).length; i += 2) o[flat[i]] = flat[i + 1];
+  return o;
+}
+
+const isTeacherEmail = (email) => TEACHERS.includes(String(email || "").toLowerCase());
+const newId = (bytes = 6) => crypto.randomBytes(bytes).toString("hex");
+const str = (v, max) => String(v == null ? "" : v).trim().slice(0, max);
+const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ""));
+
+function tokenFrom(req) {
+  const h = String(req.headers.authorization || "");
+  const t = h.startsWith("Bearer ") ? h.slice(7).trim() : "";
+  return /^[a-f0-9]{64}$/.test(t) ? t : null;
+}
+
+async function getSession(req) {
+  const token = tokenFrom(req);
+  if (!token) return null;
+  const [raw] = await redis([["GET", `sess:${token}`]]);
+  const s = parse(raw);
+  if (!s || !s.email) return null;
+  // A teacher removed from the list loses teacher access immediately.
+  if (s.role === "teacher" && !isTeacherEmail(s.email)) return null;
+  return { ...s, token };
+}
+
+async function requireSession(req, role) {
+  const s = await getSession(req);
+  if (!s) throw new HttpError(401, "Please sign in again.");
+  if (role && s.role !== role) throw new HttpError(403, "You don't have access to that.");
+  return s;
+}
+
+function readBody(req) {
+  if (req.body && typeof req.body === "object") return req.body;
+  if (typeof req.body === "string") return parse(req.body) || {};
+  return {};
+}
+
+function handler(methods) {
+  return async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const fn = methods[req.method];
+    if (!fn) return res.status(405).json({ error: "Method not allowed" });
+    try {
+      await fn(req, res);
+    } catch (e) {
+      if (!e.status) console.error(e);
+      res.status(e.status || 500).json({ error: e.status ? e.message : "Something went wrong. Please try again.", code: e.code });
+    }
+  };
+}
+
+module.exports = {
+  CLIENT_ID, TOKENINFO, SESSION_TTL, HttpError,
+  redis, parse, hashValues, hashObject, isTeacherEmail, newId, str, isDate,
+  tokenFrom, getSession, requireSession, readBody, handler,
+};

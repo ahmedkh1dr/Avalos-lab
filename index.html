@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
-  <!-- Login screen (Google only) -->
+  <!-- Login: choose a role, then Google -->
   <section class="login" id="login" hidden>
     <div class="login-card">
       <div class="login-art" aria-hidden="true">
@@ -17,11 +17,33 @@
       </div>
       <div class="login-body">
         <div class="brand big"><span class="brand-mark">🎧</span><span class="brand-text">Avalos <strong>Lab</strong></span></div>
-        <h1>¡Hola! Sign in to practise</h1>
-        <p class="muted">IGCSE Spanish listening practice, mark schemes and homework from Miss Avalos.</p>
-        <div id="gsi-btn" class="gsi-btn"></div>
+
+        <div id="step-role">
+          <h1>¡Hola! Who are you?</h1>
+          <p class="muted">IGCSE Spanish listening practice, mark schemes and homework.</p>
+          <div class="role-grid">
+            <button class="role-card" data-pick-role="student">
+              <span class="role-icon" aria-hidden="true">🎒</span>
+              <strong>I'm a student</strong>
+              <span>Practise listenings, do homework and track your scores</span>
+            </button>
+            <button class="role-card" data-pick-role="teacher">
+              <span class="role-icon" aria-hidden="true">🍎</span>
+              <strong>I'm a teacher</strong>
+              <span>Set homework and see your students' results</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="step-google" hidden>
+          <button class="btn ghost sm back-btn" id="role-back">← Back</button>
+          <h1 id="google-title">Sign in</h1>
+          <p class="muted" id="google-sub"></p>
+          <div id="gsi-btn" class="gsi-btn"></div>
+        </div>
+
         <p id="login-msg" class="login-msg" hidden></p>
-        <p class="small muted login-foot">Sign-in is with Google only. We only use your name and email to label your scores.<br><a href="privacy.html">Privacy Policy</a> · <a href="terms.html">Terms of Service</a></p>
+        <p class="small muted login-foot">Sign-in is with Google only.<br><a href="privacy.html">Privacy Policy</a> · <a href="terms.html">Terms of Service</a></p>
       </div>
     </div>
   </section>
@@ -32,13 +54,7 @@
       <span class="brand-text">Avalos <strong>Lab</strong></span>
     </a>
     <button class="nav-toggle" aria-label="Menu" aria-expanded="false">☰</button>
-    <nav class="nav">
-      <a href="#home" data-nav="home">Inicio</a>
-      <a href="#practice" data-nav="practice">Practice</a>
-      <a href="#homework" data-nav="homework">Homework <span class="badge" id="hw-badge" hidden></span></a>
-      <a href="#progress" data-nav="progress">My progress</a>
-      <a href="#teacher" data-nav="teacher" class="nav-teacher">Teacher tools</a>
-    </nav>
+    <nav class="nav" id="nav"></nav>
     <div class="user-chip" id="user-chip" hidden></div>
   </header>
 
@@ -46,7 +62,6 @@
 
   <footer class="footer">
     <p>Avalos Lab · Edexcel International GCSE Spanish (4SP1) · Paper 1 Listening practice</p>
-    <p class="muted">Your scores are saved on this device, under your Google account.</p>
     <p class="muted"><a href="privacy.html">Privacy Policy</a> · <a href="terms.html">Terms of Service</a></p>
   </footer>
 
@@ -66,7 +81,6 @@
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script src="js/config.js"></script>
   <script src="data/papers.js"></script>
-  <script src="data/homework.js"></script>
   <script src="js/auth.js"></script>
   <script src="js/app.js"></script>
 </body>

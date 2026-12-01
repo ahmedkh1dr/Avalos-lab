@@ -1,76 +1,59 @@
 # 🎧 Avalos Lab
 
 Listening practice for **Edexcel International GCSE Spanish (4SP1) — Paper 1 Listening**, built for Miss Avalos's classes.
+Live at **<https://avalos-lab.vercel.app>** (Vercel, auto-deploys from the `claude/nice-bohr-wuwz41` branch).
 
-## What students can do
+## Two sides, chosen at sign-in
 
-- **Practice library** — browse every listening paper, filter by year, theme (A–E) and whether they've tried it.
-- **Audio player with two modes**
-  - 🎯 **Practice** — pause, rewind 5s, scrub, slow down (0.75×, 0.9×) and replay freely, with a stopwatch.
-  - ⏱ **Exam** — 5 min reading time + the paper's exam time, each track limited to 2 plays (configurable), no rewinding or speed changes; auto-stops when time is up.
-- **Question paper** shown next to the audio.
-- **Mark scheme & transcript** locked until they press *"I've finished"* (they can unlock early, with a warning).
-- **Self-marking** — enter a score, it's saved to **My progress** (history, chart, per-theme averages, export/import backup).
-- **Homework** — see what's set, what's due/overdue, open the paper linked to the homework, and **copy a result summary** to send to Miss Avalos.
+Sign-in starts with **"I'm a student" / "I'm a teacher"**, then **Sign in with Google** (Google is the only way in). The server checks the role: only Google accounts on the teacher list can get into the teacher side, so students can never create or change homework.
 
-> Students sign in with Google. Scores are stored in the browser, per Google account (no server).
+| Student | Teacher |
+|---|---|
+| **Inicio** — homework due, stats | **Dashboard** — active homework with completion, recent activity, class average |
+| **Practice** — every paper, filters | **Homework** — set homework (saved instantly), see who's done it and their scores, delete |
+| **Homework** — what's set, what's due/overdue | **Students** — everyone who's signed in, their attempts, average, homework done, last active |
+| **My progress** — scores, chart, per-theme averages | **Papers** — preview any paper as students see it; form that prepares new paper entries |
 
-## Google sign-in
+The **player** has 🎯 *Practice* mode (pause, rewind, 0.75–1.25× speed) and ⏱ *Exam* mode (5 min reading time + exam time, 2 plays per track, no rewinding). The mark scheme stays locked until the student finishes. Scores save to their account and the teacher sees them automatically. Teachers get a preview with the mark scheme unlocked and nothing saved.
 
-The whole site sits behind a **Sign in with Google** screen (Google is the only way in). Each Google account gets its own scores on the device, results are labelled with the student's Google name and email, and *Teacher tools* can be limited to Miss Avalos.
+## One-time setup
 
-### Switch it on (one-time, ~5 minutes)
-1. Go to <https://console.cloud.google.com/> and create a project (e.g. "Avalos Lab").
-2. **APIs & Services → OAuth consent screen**: choose *External* (or *Internal* if it's a school Google Workspace), app name "Avalos Lab", add your email, save.
-3. **APIs & Services → Credentials → Create credentials → OAuth client ID** → type **Web application**.
-4. Under **Authorised JavaScript origins** add `https://avalos-lab.vercel.app` (and `http://localhost:8000` for testing). No redirect URIs needed.
-   On the **Branding** page use: authorised domain `avalos-lab.vercel.app`, home page `https://avalos-lab.vercel.app`, privacy policy `https://avalos-lab.vercel.app/privacy.html`, terms `https://avalos-lab.vercel.app/terms.html`. Skip the logo (it triggers Google verification). Then **Audience → Publish app**.
-5. Copy the **Client ID** and paste it into `js/config.js` → `googleClientId`.
+### 1. Database (free) — Vercel → Storage
+1. Open the **avalos-lab** project on vercel.com → **Storage** → **Create Database** → **Upstash for Redis** (free plan) → Create.
+2. **Connect** it to the avalos-lab project (all environments). This adds `KV_REST_API_URL` and `KV_REST_API_TOKEN` (or `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN`) as environment variables.
+3. **Deployments** → latest → **Redeploy**, so the site picks them up.
 
-### Choose who can get in — `js/config.js`
-```js
-allowedDomains: ["myschool.org"],          // only school accounts (empty = any Google account)
-allowedEmails:  ["student@gmail.com"],     // extra individual accounts
-teacherEmails:  ["m.avalos@myschool.org"], // only these see Teacher tools (empty = everyone)
-```
+### 2. Teacher accounts
+Add the teacher Google emails to `api/_config.js` → `teacherEmails`, **or** in Vercel → Settings → Environment Variables add `TEACHER_EMAILS` = `a@x.com,b@y.com` and redeploy.
 
-> This is a browser-side sign-in gate: it controls who gets into the app, but files on a static host (audio, PDFs) can still be opened by anyone who has their exact link. Locking the files themselves needs a server check (e.g. Vercel middleware) — ask if you need that.
->
-> Google sign-in only works from a web address (`https://…` or `http://localhost`), not by double-clicking `index.html`.
+### 3. Google sign-in (already done)
+The OAuth Client ID is in `js/config.js` and `api/_config.js`. In Google Cloud → Google Auth Platform it must have `https://avalos-lab.vercel.app` as an *Authorised JavaScript origin*, `avalos-lab.vercel.app` as an authorised domain, and the app must be **published** (Audience → Publish app). Privacy policy: `/privacy.html`, terms: `/terms.html`.
 
-## Adding content (Miss Avalos / site admin)
+## Adding a listening paper
+Papers include audio and PDFs, so they live in the repo:
+1. Put files in `papers/<folder>/`: `question-paper.pdf`, `mark-scheme.pdf`, optional `transcript.pdf`, and the `.mp3` tracks.
+2. Teacher side → **Papers** → fill in the form → copy the entry into `data/papers.js`.
+3. Push — Vercel deploys it.
 
-The **Teacher tools** page on the site has two forms that write the code for you.
-
-### Add a listening paper
-1. Make a folder in `papers/`, e.g. `papers/2023-june-paper1/`, and upload `question-paper.pdf`, `mark-scheme.pdf`, (optional `transcript.pdf`) and the audio files (`.mp3`).
-2. Fill in **Teacher tools → Add a listening paper**, copy the output.
-3. Paste it inside the list in `data/papers.js`.
-
-### Set homework
-1. Fill in **Teacher tools → Set homework** (title, dates, papers, exam/practice mode, instructions), copy the output.
-2. Paste it inside the list in `data/homework.js`.
-
-To remove homework or a paper, delete its `{ ... },` block.
-
-## Running it
-
-It's a plain static site — no build step.
-
-- **Locally:** run `python3 -m http.server 8000` in this folder and go to http://localhost:8000 (Google sign-in needs a web address).
-- **Live site:** <https://avalos-lab.vercel.app> (Vercel). Any other static host works too, e.g. GitHub Pages.
-
-## Files
+## How it's built
+Plain HTML/CSS/JS (no build step) + three tiny Vercel serverless functions. No npm packages.
 
 ```
-index.html          page shell
+index.html          page shell + sign-in screen
+privacy.html        Privacy Policy (public)
+terms.html          Terms of Service (public)
 css/style.css       styles
-privacy.html        Privacy Policy (public, no sign-in)
-terms.html          Terms of Service (public, no sign-in)
-js/config.js        ← Google Client ID + who's allowed in
-js/auth.js          Google sign-in / login screen
-js/app.js           the app (routing, player, homework, progress, teacher tools)
-data/papers.js      ← listening papers go here
-data/homework.js    ← homework goes here
-papers/             ← audio + PDFs go here
+js/config.js        Google Client ID (browser)
+js/auth.js          role picker + Google sign-in + API helper
+js/app.js           student and teacher apps, player
+data/papers.js      ← listening papers
+papers/             ← audio + PDFs
+api/_config.js      ← teacher emails + Client ID (server)
+api/_lib.js         Upstash Redis REST client, sessions, helpers
+api/auth.js         POST sign in (verifies Google token + role) · GET me · DELETE sign out
+api/data.js         GET: student → homework + own scores; teacher → homework + all students
+api/student.js      POST: save/delete scores, tick homework (students only, own data only)
+api/teacher.js      POST: create/delete homework (teachers only)
 ```
+
+Security notes: Google ID tokens are verified on the server with Google's `tokeninfo` endpoint (audience must match the Client ID). Sessions are random 256-bit tokens stored in Redis (30 days). Teacher access is re-checked against the teacher list on every request. Audio/PDF files are static, so anyone with a file's exact URL can open it.
