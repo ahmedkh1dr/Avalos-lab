@@ -23,7 +23,7 @@ The whole site sits behind a **Sign in with Google** screen (Google is the only 
 1. Go to <https://console.cloud.google.com/> and create a project (e.g. "Avalos Lab").
 2. **APIs & Services → OAuth consent screen**: choose *External* (or *Internal* if it's a school Google Workspace), app name "Avalos Lab", add your email, save.
 3. **APIs & Services → Credentials → Create credentials → OAuth client ID** → type **Web application**.
-4. Under **Authorised JavaScript origins** add the site's address, e.g. `https://avalos-lab.vercel.app` (and `http://localhost:8000` for testing). No redirect URIs needed.
+4. Under **Authorised JavaScript origins** add `https://avalos-lab.vercel.app` (and `http://localhost:8000` for testing). No redirect URIs needed.
 5. Copy the **Client ID** and paste it into `js/config.js` → `googleClientId`.
 
 ### Choose who can get in — `js/config.js`
@@ -57,7 +57,7 @@ To remove homework or a paper, delete its `{ ... },` block.
 It's a plain static site — no build step.
 
 - **Locally:** run `python3 -m http.server 8000` in this folder and go to http://localhost:8000 (Google sign-in needs a web address).
-- **Online (free):** GitHub → *Settings → Pages* → Source: *Deploy from a branch* → pick the branch and `/ (root)`. The site will be at `https://<user>.github.io/<repo>/`.
+- **Live site:** <https://avalos-lab.vercel.app> (Vercel). Any other static host works too, e.g. GitHub Pages.
 
 ## Files
 
