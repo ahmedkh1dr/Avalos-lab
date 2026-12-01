@@ -10,17 +10,17 @@
 </head>
 <body>
   <header class="topbar">
-    <a href="#/" class="brand">
+    <a href="#home" class="brand">
       <span class="brand-mark">🎧</span>
       <span class="brand-text">Avalos <strong>Lab</strong></span>
     </a>
     <button class="nav-toggle" aria-label="Menu" aria-expanded="false">☰</button>
     <nav class="nav">
-      <a href="#/" data-nav="home">Inicio</a>
-      <a href="#/practice" data-nav="practice">Practice</a>
-      <a href="#/homework" data-nav="homework">Homework <span class="badge" id="hw-badge" hidden></span></a>
-      <a href="#/progress" data-nav="progress">My progress</a>
-      <a href="#/teacher" data-nav="teacher" class="nav-teacher">Teacher tools</a>
+      <a href="#home" data-nav="home">Inicio</a>
+      <a href="#practice" data-nav="practice">Practice</a>
+      <a href="#homework" data-nav="homework">Homework <span class="badge" id="hw-badge" hidden></span></a>
+      <a href="#progress" data-nav="progress">My progress</a>
+      <a href="#teacher" data-nav="teacher" class="nav-teacher">Teacher tools</a>
     </nav>
   </header>
 
@@ -30,6 +30,17 @@
     <p>Avalos Lab · Edexcel International GCSE Spanish (4SP1) · Paper 1 Listening practice</p>
     <p class="muted">Your scores are saved on this device only.</p>
   </footer>
+
+  <div class="modal" id="modal" hidden>
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="modal-msg">
+      <p id="modal-msg"></p>
+      <textarea id="modal-text" hidden></textarea>
+      <div class="row" style="justify-content:flex-end">
+        <button class="btn secondary" id="modal-no">Cancel</button>
+        <button class="btn" id="modal-yes">OK</button>
+      </div>
+    </div>
+  </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 

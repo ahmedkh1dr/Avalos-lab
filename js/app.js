@@ -64,6 +64,27 @@
     toast("Copied to clipboard ✓");
   }
 
+  /* In-page dialog (browser confirm/prompt are blocked inside embeds) */
+  function ask(msg, { input = false, okText = "OK" } = {}) {
+    const modal = $("#modal"), yes = $("#modal-yes"), no = $("#modal-no"), ta = $("#modal-text");
+    $("#modal-msg").textContent = msg;
+    ta.hidden = !input; ta.value = "";
+    yes.textContent = okText;
+    modal.hidden = false;
+    (input ? ta : yes).focus();
+    return new Promise((resolve) => {
+      const done = (v) => {
+        modal.hidden = true;
+        yes.onclick = no.onclick = modal.onclick = document.onkeydown = null;
+        resolve(v);
+      };
+      yes.onclick = () => done(input ? ta.value : true);
+      no.onclick = () => done(input ? null : false);
+      modal.onclick = (e) => { if (e.target === modal) done(input ? null : false); };
+      document.onkeydown = (e) => { if (e.key === "Escape") done(input ? null : false); };
+    });
+  }
+
   /* ------------------------------------------------------------------
      Storage (this device only)
   ------------------------------------------------------------------ */
@@ -74,7 +95,10 @@
         return { name: d.name || "", attempts: d.attempts || [], hwDone: d.hwDone || {} };
       } catch (e) { return { name: "", attempts: [], hwDone: {} }; }
     },
-    save(d) { localStorage.setItem(STORE_KEY, JSON.stringify(d)); },
+    save(d) {
+      try { localStorage.setItem(STORE_KEY, JSON.stringify(d)); }
+      catch (e) { toast("Couldn't save on this device (storage blocked)"); }
+    },
     update(fn) { const d = Store.load(); fn(d); Store.save(d); return d; },
   };
 
@@ -117,11 +141,12 @@
   let cleanup = null;
   function route() {
     if (cleanup) { try { cleanup(); } catch (e) { /* ignore */ } cleanup = null; }
-    const raw = location.hash.replace(/^#/, "") || "/";
-    const [path, query] = raw.split("?");
-    const params = new URLSearchParams(query || "");
-    const parts = path.split("/").filter(Boolean);
-    const section = parts[0] || "home";
+    // Plain hash names: #home, #practice, #paper-<id>, #hw<n>-paper-<id>, #homework, #progress, #teacher
+    const raw = decodeURIComponent(location.hash.replace(/^#/, "")) || "home";
+    let section = raw, paperId = null, hw = null;
+    let m;
+    if ((m = raw.match(/^hw(\d+)-paper-(.+)$/))) { section = "paper"; hw = HOMEWORK[Number(m[1])] || null; paperId = m[2]; }
+    else if ((m = raw.match(/^paper-(.+)$/))) { section = "paper"; paperId = m[1]; }
 
     $$(".nav a").forEach((a) => a.classList.toggle("active",
       a.dataset.nav === (section === "paper" ? "practice" : section)));
@@ -129,8 +154,8 @@
 
     switch (section) {
       case "home": renderHome(); break;
-      case "practice": renderPractice(params); break;
-      case "paper": renderPaper(decodeURIComponent(parts[1] || ""), params); break;
+      case "practice": renderPractice(); break;
+      case "paper": renderPaper(paperId, hw); break;
       case "homework": renderHomework(); break;
       case "progress": renderProgress(); break;
       case "teacher": renderTeacher(); break;
@@ -146,18 +171,18 @@
         <div class="icon">🤔</div>
         <h2>${esc(msg || "Página no encontrada")}</h2>
         <p>That page doesn't exist.</p>
-        <a class="btn" href="#/">Back to start</a>
+        <a class="btn" href="#home">Back to start</a>
       </div>`;
   }
 
   /* ------------------------------------------------------------------
      Shared bits
   ------------------------------------------------------------------ */
-  function paperCard(p, extra = "") {
+  function paperCard(p) {
     const best = bestFor(p.id);
     const tries = attemptsFor(p.id).length;
     return `
-      <a class="card paper-card" href="#/paper/${encodeURIComponent(p.id)}${extra}">
+      <a class="card paper-card" href="#paper-${esc(p.id)}">
         <div class="tags">
           <span class="tag dark">${esc(p.type || "Practice")}</span>
           ${p.year ? `<span class="tag">${esc(p.series ? p.series + " " : "")}${esc(p.year)}</span>` : ""}
@@ -178,7 +203,7 @@
       <div class="icon">🎧</div>
       <h2>No listening papers yet</h2>
       <p>Miss Avalos hasn't uploaded any listening practice yet — check back soon. ¡Hasta pronto!</p>
-      <a class="btn secondary" href="#/teacher">Teacher? How to add papers →</a>
+      <a class="btn secondary" href="#teacher">Teacher? How to add papers →</a>
     </div>`;
 
   /* ------------------------------------------------------------------
@@ -200,8 +225,8 @@
         <h1>¡Bienvenidos a Avalos Lab!</h1>
         <p>Practise your Paper 1 listening, check your answers against the mark schemes, and keep on top of the homework Miss Avalos sets.</p>
         <div class="row" style="margin-top:1.25rem">
-          <a class="btn" href="#/practice">Start practising</a>
-          <a class="btn light" href="#/homework">See homework${pending.length ? ` (${pending.length})` : ""}</a>
+          <a class="btn" href="#practice">Start practising</a>
+          <a class="btn light" href="#homework">See homework${pending.length ? ` (${pending.length})` : ""}</a>
         </div>
       </section>
 
@@ -214,7 +239,7 @@
 
       <div class="grid grid-2">
         <section class="card">
-          <div class="row"><h2>📌 Homework</h2><span class="spacer"></span><a href="#/homework" class="small">All homework →</a></div>
+          <div class="row"><h2>📌 Homework</h2><span class="spacer"></span><a href="#homework" class="small">All homework →</a></div>
           ${pending.length ? pending.slice(0, 3).map(({ h, s }) => `
             <div class="hw-paper" style="margin-top:.6rem">
               <div>
@@ -229,7 +254,7 @@
         <section class="card">
           <h2>🧭 How it works</h2>
           <ol class="steps" style="margin-top:.9rem">
-            <li><strong>Pick a paper</strong> from <a href="#/practice">Practice</a> and open the question paper.</li>
+            <li><strong>Pick a paper</strong> from <a href="#practice">Practice</a> and open the question paper.</li>
             <li><strong>Choose a mode:</strong> <em>Practice</em> (pause, rewind, slow down) or <em>Exam</em> (timed, each track twice).</li>
             <li><strong>Finish, then unlock the mark scheme</strong> and mark your own answers.</li>
             <li><strong>Save your score</strong> — it shows in My progress and ticks off homework.</li>
@@ -238,7 +263,7 @@
       </div>
 
       <section style="margin-top:1.75rem">
-        <div class="row" style="margin-bottom:1rem"><h2>Latest papers</h2><span class="spacer"></span>${PAPERS.length ? `<a href="#/practice" class="small">See all →</a>` : ""}</div>
+        <div class="row" style="margin-bottom:1rem"><h2>Latest papers</h2><span class="spacer"></span>${PAPERS.length ? `<a href="#practice" class="small">See all →</a>` : ""}</div>
         ${recent.length ? `<div class="grid grid-3">${recent.map((p) => paperCard(p)).join("")}</div>` : noPapersEmpty()}
       </section>`;
   }
@@ -246,7 +271,7 @@
   /* ------------------------------------------------------------------
      PRACTICE LIBRARY
   ------------------------------------------------------------------ */
-  function renderPractice(params) {
+  function renderPractice() {
     const years = [...new Set(PAPERS.map((p) => p.year).filter(Boolean))].sort((a, b) => b - a);
     const types = [...new Set(PAPERS.map((p) => p.type).filter(Boolean))];
 
@@ -257,7 +282,7 @@
       </div>
       ${PAPERS.length ? `
       <div class="filters">
-        <div class="search"><input type="search" id="f-q" placeholder="Search papers…" value="${esc(params.get("q") || "")}" aria-label="Search"></div>
+        <div class="search"><input type="search" id="f-q" placeholder="Search papers…" value="" aria-label="Search"></div>
         <select id="f-year" aria-label="Year"><option value="">All years</option>${years.map((y) => `<option>${esc(y)}</option>`).join("")}</select>
         <select id="f-theme" aria-label="Theme"><option value="">All themes</option>${Object.entries(THEMES).map(([k, v]) => `<option value="${k}">${k} — ${esc(v)}</option>`).join("")}</select>
         <select id="f-status" aria-label="Status"><option value="">Any status</option><option value="new">Not tried</option><option value="done">Tried</option>${types.map((t) => `<option value="type:${esc(t)}">${esc(t)}s</option>`).join("")}</select>
@@ -290,10 +315,9 @@
   /* ------------------------------------------------------------------
      PAPER / PLAYER
   ------------------------------------------------------------------ */
-  function renderPaper(id, params) {
+  function renderPaper(id, hw) {
     const p = paperById(id);
     if (!p) return renderNotFound("Paper not found");
-    const hw = params.get("hw") ? hwById(params.get("hw")) : null;
     const tracks = p.tracks || [];
     const maxPlays = p.playsPerTrack || 2;
     const examMinutes = p.timeMinutes || 35;
@@ -319,7 +343,7 @@
 
     app.innerHTML = `
       <div class="row small" style="margin-bottom:.75rem">
-        <a href="${hw ? "#/homework" : "#/practice"}">← ${hw ? "Back to homework" : "All papers"}</a>
+        <a href="${hw ? "#homework" : "#practice"}">← ${hw ? "Back to homework" : "All papers"}</a>
       </div>
       ${hw ? `<div class="callout info" style="margin-bottom:1rem">📌 <strong>Homework:</strong> ${esc(hw.title)}${hw.due ? ` · due <strong>${fmtDate(hw.due)}</strong>` : ""}${hw.instructions ? `<br><span>${esc(hw.instructions)}</span>` : ""}</div>` : ""}
       <div class="page-head">
@@ -473,10 +497,10 @@
     });
 
     /* ---- Mode ---- */
-    function setMode(m, force) {
+    async function setMode(m, force) {
       if (m === state.mode && !force) return;
       if (!force && (state.started || state.plays.some(Boolean)) &&
-        !confirm("Switching mode restarts this attempt (timer and play counts). Continue?")) return;
+        !(await ask("Switching mode restarts this attempt (timer and play counts). Continue?"))) return;
       state.mode = m;
       stopTimer();
       audios.forEach((a) => { a.pause(); try { a.currentTime = 0; } catch (e) { /* ignore */ } });
@@ -567,9 +591,9 @@
     });
 
     /* ---- Finish & score ---- */
-    function finish(early) {
+    async function finish(early) {
       if (state.finished) return;
-      if (early && !confirm("Unlock the mark scheme now? Try to finish the listening first — no peeking! 👀")) return;
+      if (early && !(await ask("Unlock the mark scheme now? Try to finish the listening first — no peeking! 👀"))) return;
       state.finished = true;
       stopTimer();
       audios.forEach((a) => a.pause());
@@ -609,7 +633,7 @@
         </div>
         ${hw ? `<button class="btn secondary sm" id="copy-res" style="margin-top:.6rem;width:100%">📋 Copy result to send Miss Avalos</button>` : ""}
         <div class="row" style="margin-top:.6rem">
-          <a class="btn secondary sm" href="#/progress">My progress</a>
+          <a class="btn secondary sm" href="#progress">My progress</a>
           <button class="btn ghost sm" id="again">Try again</button>
         </div>`;
       $("#save-score").disabled = true;
@@ -672,7 +696,7 @@
                 return p ? `
                   <div class="hw-paper">
                     <span>${ok ? "✅" : "⬜"} ${esc(p.title)}</span>
-                    <a class="btn sm ${ok ? "secondary" : ""}" href="#/paper/${encodeURIComponent(pid)}?hw=${encodeURIComponent(h.id)}">${ok ? "Redo" : "Start"}</a>
+                    <a class="btn sm ${ok ? "secondary" : ""}" href="#hw${HOMEWORK.indexOf(h)}-paper-${esc(pid)}">${ok ? "Redo" : "Start"}</a>
                   </div>` : `<div class="hw-paper"><span class="muted">⚠ Paper "${esc(pid)}" isn't uploaded yet</span></div>`;
               }).join("")}
             </div>
@@ -693,7 +717,7 @@
         <div class="empty">
           <div class="icon">📭</div>
           <h2>No homework set</h2>
-          <p>Nothing to do right now — but you can always <a href="#/practice">practise a listening</a>. 😉</p>
+          <p>Nothing to do right now — but you can always <a href="#practice">practise a listening</a>. 😉</p>
         </div>` : `
         <h2 style="margin-bottom:.9rem">To do <span class="muted">(${todo.length})</span></h2>
         <div class="stack">${todo.length ? todo.map(item).join("") : `<p class="muted">All caught up — ¡fenomenal! 🎉</p>`}</div>
@@ -724,7 +748,7 @@
     app.innerHTML = `
       <div class="page-head">
         <h1>My progress</h1>
-        <p>Your scores are saved in this browser on this device. Use <em>Export</em> to back them up or move them to another device.</p>
+        <p>Your scores are saved in this browser on this device. Use the backup buttons at the bottom to keep a copy or move them to another device.</p>
       </div>
 
       <div class="card" style="margin-bottom:1.25rem">
@@ -770,7 +794,7 @@
                 const p = paperById(a.paperId);
                 return `<tr>
                   <td>${fmtDate(a.date)}</td>
-                  <td>${p ? `<a href="#/paper/${encodeURIComponent(p.id)}">${esc(p.title)}</a>` : esc(a.paperId)}${a.hwId ? ` <span class="tag">HW</span>` : ""}</td>
+                  <td>${p ? `<a href="#paper-${esc(p.id)}">${esc(p.title)}</a>` : esc(a.paperId)}${a.hwId ? ` <span class="tag">HW</span>` : ""}</td>
                   <td>${a.mode === "exam" ? "⏱ Exam" : "🎯 Practice"}</td>
                   <td><span class="bar-mini"><span style="width:${pct(a.score, a.total)}%"></span></span>${a.score}/${a.total} (${pct(a.score, a.total)}%)</td>
                   <td>${a.seconds ? fmtClock(a.seconds) : "–"}</td>
@@ -785,15 +809,17 @@
         <div class="icon">📈</div>
         <h2>No attempts yet</h2>
         <p>Do a listening and save your score — your progress will appear here.</p>
-        <a class="btn" href="#/practice">Go to practice</a>
+        <a class="btn" href="#practice">Go to practice</a>
       </div>`}
 
       <div class="card flat">
         <h3>Backup</h3>
-        <p class="small muted">Scores live in this browser only. Export them to keep a copy or move them to another device.</p>
+        <p class="small muted">Scores live in this browser only. Copy or download a backup to keep them safe, then paste or import it on another device.</p>
         <div class="row">
-          <button class="btn secondary sm" id="export">⬇ Export my data</button>
-          <label class="btn secondary sm" style="margin:0">⬆ Import<input type="file" id="import" accept="application/json" hidden></label>
+          <button class="btn secondary sm" id="copy-backup">📋 Copy backup</button>
+          <button class="btn secondary sm" id="export">⬇ Download backup</button>
+          <button class="btn secondary sm" id="paste-backup">📥 Paste backup</button>
+          <label class="btn secondary sm" style="margin:0">⬆ Import file<input type="file" id="import" accept="application/json" hidden></label>
           <span class="spacer"></span>
           <button class="btn ghost sm" id="reset" style="color:var(--red)">Delete all my data</button>
         </div>
@@ -803,8 +829,8 @@
       Store.update((d) => (d.name = $("#name").value.trim()));
       toast("Name saved ✓");
     });
-    $$("[data-del]").forEach((b) => b.addEventListener("click", () => {
-      if (!confirm("Delete this attempt?")) return;
+    $$("[data-del]").forEach((b) => b.addEventListener("click", async () => {
+      if (!(await ask("Delete this attempt?"))) return;
       Store.update((d) => (d.attempts = d.attempts.filter((a) => a.id !== b.dataset.del)));
       renderProgress(); updateBadge();
     }));
@@ -816,11 +842,10 @@
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     });
-    $("#import").addEventListener("change", async (e) => {
-      const f = e.target.files[0];
-      if (!f) return;
+    $("#copy-backup").addEventListener("click", () => copyText(JSON.stringify(Store.load())));
+    const importText = (text) => {
       try {
-        const incoming = JSON.parse(await f.text());
+        const incoming = JSON.parse(text);
         if (!Array.isArray(incoming.attempts)) throw new Error("bad file");
         Store.update((d) => {
           const ids = new Set(d.attempts.map((a) => a.id));
@@ -830,11 +855,19 @@
         });
         toast("Imported ✓");
         renderProgress(); updateBadge();
-      } catch (err) { toast("That file couldn't be imported"); }
+      } catch (err) { toast("That backup couldn't be imported"); }
+    };
+    $("#import").addEventListener("change", async (e) => {
+      const f = e.target.files[0];
+      if (f) importText(await f.text());
     });
-    $("#reset").addEventListener("click", () => {
-      if (!confirm("Delete ALL your scores and homework ticks on this device? This can't be undone.")) return;
-      localStorage.removeItem(STORE_KEY);
+    $("#paste-backup").addEventListener("click", async () => {
+      const text = await ask("Paste your Avalos Lab backup below:", { input: true, okText: "Import" });
+      if (text) importText(text);
+    });
+    $("#reset").addEventListener("click", async () => {
+      if (!(await ask("Delete ALL your scores and homework ticks on this device? This can't be undone."))) return;
+      try { localStorage.removeItem(STORE_KEY); } catch (e) { /* ignore */ }
       renderProgress(); updateBadge();
     });
   }

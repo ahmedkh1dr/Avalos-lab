@@ -262,3 +262,9 @@ code { background: #f1ece4; padding: .05rem .35rem; border-radius: 5px; font-siz
 .callout { padding: .9rem 1rem; border-radius: 12px; background: var(--amber-bg); border: 1px solid #f3dfa5; font-size: .92rem; }
 .callout.info { background: #eef3ff; border-color: #d3defa; }
 .callout.red { background: var(--red-bg); border-color: #f5c6ce; }
+
+/* ---------- Modal ---------- */
+.modal { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; padding: 1rem; background: rgba(29, 27, 34, .45); }
+.modal-box { background: #fff; border-radius: var(--radius); padding: 1.25rem; width: min(440px, 100%); box-shadow: 0 20px 60px rgba(0,0,0,.25); }
+.modal-box p { font-weight: 500; }
+.modal-box textarea { margin-bottom: .9rem; min-height: 120px; font-family: monospace; font-size: .8rem; }
