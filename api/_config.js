@@ -27,4 +27,8 @@ module.exports = {
   // To free a place, remove the email from the "teachers" set in the database
   // (Upstash → Data Browser → teachers). (Env var MAX_TEACHERS overrides.)
   maxTeachers: 3,
+
+  // New teachers must also type the TEACHER CODE. It is NOT stored here (this
+  // repository is public): set it in Vercel → Settings → Environment
+  // Variables as TEACHER_CODE. Teachers who already hold a place don't need it.
 };

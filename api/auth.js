@@ -1,5 +1,6 @@
 /* /api/auth
-   POST   {credential, role}  → verify Google ID token, check role, start a session
+   POST   {credential, role, code?, shared?}  → verify Google ID token, check role
+          (new teachers need the teacher code), start a session (12 h if shared computer)
    GET                        → who am I (from session token)
    DELETE                     → sign out
 */
@@ -30,7 +31,13 @@ module.exports = L.handler({
     const email = String(p.email).toLowerCase();
 
     if (role === "teacher") {
-      const seat = await L.claimTeacherSeat(email);
+      const seat = await L.claimTeacherSeat(email, body.code);
+      if (!seat.ok && seat.reason === "need-code") {
+        throw new L.HttpError(403, `To become a teacher on Avalos Lab you need the teacher code. Type it in the box above and sign in again. If you're a student, go back and choose "I'm a student".`, "need-code");
+      }
+      if (!seat.ok && seat.reason === "bad-code") {
+        throw new L.HttpError(403, `That teacher code isn't right. Check it and sign in again. If you're a student, go back and choose "I'm a student".`, "bad-code");
+      }
       if (!seat.ok && seat.reason === "full") {
         throw new L.HttpError(403, `Avalos Lab already has its ${L.MAX_TEACHERS} teachers, so ${email} can't be added as a teacher. If you're a student, go back and choose "I'm a student".`, "teachers-full");
       }
@@ -43,6 +50,7 @@ module.exports = L.handler({
     const [rawUser] = await L.redis([["GET", `user:${email}`]]);
     const prev = L.parse(rawUser) || {};
     const profile = {
+      ...prev, // keep everything already saved (year group, etc.)
       email,
       name: L.str(p.name || email, 120),
       firstName: L.str(p.given_name || String(p.name || "").split(" ")[0], 60),
@@ -57,7 +65,7 @@ module.exports = L.handler({
     await L.redis([
       ["SET", `user:${email}`, JSON.stringify(profile)],
       ["SADD", "users", email],
-      ["SET", `sess:${token}`, JSON.stringify(session), "EX", String(L.SESSION_TTL)],
+      ["SET", `sess:${token}`, JSON.stringify(session), "EX", String(body.shared ? L.SHARED_SESSION_TTL : L.SESSION_TTL)],
     ]);
     res.status(200).json({ token, user: publicUser(session) });
   },

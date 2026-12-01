@@ -39,7 +39,12 @@
           <button class="btn ghost sm back-btn" id="role-back">← Back</button>
           <h1 id="google-title">Sign in</h1>
           <p class="muted" id="google-sub"></p>
+          <div class="field teacher-code" id="teacher-code-wrap" hidden>
+            <label for="teacher-code">Teacher code <span class="hint">(only needed the first time)</span></label>
+            <input type="text" id="teacher-code" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Type the teacher code">
+          </div>
           <div id="gsi-btn" class="gsi-btn"></div>
+          <label class="check small shared-check"><input type="checkbox" id="shared"> Shared or school computer — don't keep me signed in</label>
         </div>
 
         <p id="login-msg" class="login-msg" hidden></p>

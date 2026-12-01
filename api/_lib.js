@@ -21,6 +21,8 @@ const R_URL = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL 
 const R_TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || "";
 const TOKENINFO = process.env.GOOGLE_TOKENINFO_URL || "https://oauth2.googleapis.com/tokeninfo";
 const SESSION_TTL = 60 * 60 * 24 * 30; // 30 days
+const SHARED_SESSION_TTL = 60 * 60 * 12; // 12 hours ("shared computer" ticked)
+const TEACHER_CODE = String(process.env.TEACHER_CODE || "").trim();
 
 class HttpError extends Error {
   constructor(status, message, code) { super(message); this.status = status; this.code = code; }
@@ -63,12 +65,19 @@ const MAX_TEACHERS = Math.max(1, Number(process.env.MAX_TEACHERS || CONFIG.maxTe
 /* Teacher places are kept in the Redis set "teachers".
    claimTeacherSeat: called at teacher sign-in. Listed emails always get in.
    Others get in only if they already hold a place, or a place is free. */
-async function claimTeacherSeat(email) {
+function teacherCodeOk(code) {
+  if (!TEACHER_CODE) return true; // no code configured
+  const h = (v) => crypto.createHash("sha256").update(String(v || "").trim().toLowerCase()).digest();
+  return crypto.timingSafeEqual(h(code), h(TEACHER_CODE));
+}
+async function claimTeacherSeat(email, code) {
   email = String(email).toLowerCase();
-  const listed = isTeacherEmail(email);
-  if (!listed && !OPEN_TEACHERS) return { ok: false, reason: "not-listed" };
-  const [added, count] = await redis([["SADD", "teachers", email], ["SCARD", "teachers"]]);
-  if (listed || Number(added) === 0) return { ok: true };
+  if (isTeacherEmail(email)) { await redis([["SADD", "teachers", email]]); return { ok: true }; }
+  if (!OPEN_TEACHERS) return { ok: false, reason: "not-listed" };
+  const [member] = await redis([["SISMEMBER", "teachers", email]]);
+  if (Number(member) === 1) return { ok: true }; // already holds a place: no code needed
+  if (!teacherCodeOk(code)) return { ok: false, reason: String(code || "").trim() ? "bad-code" : "need-code" };
+  const [, count] = await redis([["SADD", "teachers", email], ["SCARD", "teachers"]]);
   if (Number(count) > MAX_TEACHERS) {
     await redis([["SREM", "teachers", email]]);
     return { ok: false, reason: "full" };
@@ -135,7 +144,7 @@ function handler(methods) {
 }
 
 module.exports = {
-  CLIENT_ID, TOKENINFO, SESSION_TTL, HttpError,
+  CLIENT_ID, TOKENINFO, SESSION_TTL, SHARED_SESSION_TTL, HttpError,
   redis, parse, hashValues, hashObject, isTeacherEmail, claimTeacherSeat, MAX_TEACHERS, newId, str, isDate, YEARS, toYear, hwIsFor,
   tokenFrom, getSession, requireSession, readBody, handler,
 };

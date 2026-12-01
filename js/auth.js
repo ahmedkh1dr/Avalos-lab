@@ -21,10 +21,16 @@
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-  function readToken() { try { return localStorage.getItem(TOKEN_KEY); } catch (e) { return null; } }
-  function saveToken(t) {
+  // Normal: remembered on this device (localStorage). Shared computer: only until the browser closes (sessionStorage).
+  function readToken() {
+    try { return sessionStorage.getItem(TOKEN_KEY) || localStorage.getItem(TOKEN_KEY); } catch (e) { return null; }
+  }
+  function saveToken(t, shared) {
     token = t;
-    try { t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY); } catch (e) { /* ignore */ }
+    try {
+      sessionStorage.removeItem(TOKEN_KEY); localStorage.removeItem(TOKEN_KEY);
+      if (t) (shared ? sessionStorage : localStorage).setItem(TOKEN_KEY, t);
+    } catch (e) { /* ignore */ }
   }
 
   /* ---------- API ---------- */
@@ -76,6 +82,7 @@
       ? "Use the Google account your teacher access is registered to."
       : "Use your own Google account so your scores are saved to you.";
     $("#step-google").dataset.role = r;
+    $("#teacher-code-wrap").hidden = r !== "teacher";
     showStep("google");
     renderGoogleButton();
   }
@@ -107,8 +114,10 @@
   async function onCredential(resp) {
     showMsg("Signing you in…");
     try {
-      const out = await api("auth", { method: "POST", body: { credential: resp.credential, role } });
-      saveToken(out.token);
+      const shared = $("#shared").checked;
+      const code = role === "teacher" ? $("#teacher-code").value.trim() : "";
+      const out = await api("auth", { method: "POST", body: { credential: resp.credential, role, code, shared } });
+      saveToken(out.token, shared);
       enter(out.user);
     } catch (e) {
       try { google.accounts.id.disableAutoSelect(); } catch (_) { /* ignore */ }

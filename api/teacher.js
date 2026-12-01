@@ -45,7 +45,11 @@ module.exports = L.handler({
         return res.status(200).json({ homework: hw });
       }
       case "deleteHomework": {
-        await L.redis([["HDEL", "hw", L.str(b.id, 40)]]);
+        const id = L.str(b.id, 40);
+        const [raw] = await L.redis([["HGET", "hw", id]]);
+        const h = L.parse(raw);
+        if (h && h.createdBy && h.createdBy !== s.email) throw new L.HttpError(403, "Only the teacher who set this homework can delete it.");
+        await L.redis([["HDEL", "hw", id]]);
         return res.status(200).json({ ok: true });
       }
       case "createPaper": {
@@ -83,6 +87,7 @@ module.exports = L.handler({
         const [raw] = await L.redis([["HGET", "papers", id]]);
         const p = L.parse(raw);
         if (!p) throw new L.HttpError(404, "That paper isn't on the site any more.");
+        if (p.createdBy && p.createdBy !== s.email) throw new L.HttpError(403, "Only the teacher who uploaded this paper can delete it.");
         await L.redis([["HDEL", "papers", id]]);
         const urls = [p.questionPaper, p.markScheme, p.transcript, ...(p.tracks || []).map((t) => t.src)].filter(Boolean);
         if (urls.length && process.env.BLOB_READ_WRITE_TOKEN) {

@@ -39,6 +39,9 @@
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
   const paperById = (id) => PAPERS.find((p) => p.id === id);
+  const paperTitle = (id) => (paperById(id) || {}).title || "(removed paper)";
+  /* iPhone / iPad (iPadOS reports itself as a Mac with touch) */
+  const isAppleTouch = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const hwById = (id) => DB.homework.find((h) => h.id === id);
   const pct = (score, total) => (total ? Math.round((score / total) * 100) : 0);
   const avgPct = (list) => (list.length ? Math.round(list.reduce((t, a) => t + pct(a.score, a.total), 0) / list.length) : null);
@@ -137,12 +140,25 @@
     const l = attemptsFor(paperId, list);
     return l.length ? l.reduce((b, a) => (pct(a.score, a.total) > pct(b.score, b.total) ? a : b)) : null;
   }
-  /* Attempts that count for a piece of homework: opened from it, or done after it was set */
-  const countsFor = (hw, a) => a.hwId === hw.id || (hw.set && new Date(a.date) >= parseDate(hw.set));
+  /* Attempts that count for a piece of homework + paper:
+     1. tries opened from that homework (the real homework attempts), or if there are none,
+     2. tries done after it was set that weren't for another homework, in the right mode
+        (exam-mode homework only counts exam-mode tries). */
+  function hwAttempts(hw, pid, attempts) {
+    const own = attempts.filter((a) => a.paperId === pid && a.hwId === hw.id);
+    if (own.length) return own;
+    const setD = parseDate(hw.set);
+    return attempts.filter((a) => a.paperId === pid && !a.hwId && setD && new Date(a.date) >= setD && (hw.mode !== "exam" || a.mode === "exam"));
+  }
+  /* The score shown for homework = the FIRST counted try (their real go), plus how many tries */
+  function hwResult(hw, pid, attempts) {
+    const l = hwAttempts(hw, pid, attempts);
+    return l.length ? { a: l[0], n: l.length } : null;
+  }
 
   function hwStatus(hw, attempts = DB.attempts, hwDone = DB.hwDone) {
     const ids = hw.paperIds || [];
-    const donePapers = ids.filter((pid) => attempts.some((a) => a.paperId === pid && countsFor(hw, a)));
+    const donePapers = ids.filter((pid) => hwAttempts(hw, pid, attempts).length > 0);
     const manual = !!hwDone[hw.id];
     const done = manual || (ids.length > 0 && donePapers.length === ids.length);
     const d = hw.due ? daysUntil(hw.due) : null;
@@ -163,10 +179,6 @@
   }
   const yearTag = (h) => `<span class="tag year">${esc(yearsLabel(h))}</span>`;
 
-  function latestFor(hw, pid, attempts) {
-    const l = attempts.filter((a) => a.paperId === pid && countsFor(hw, a));
-    return l[l.length - 1] || null;
-  }
 
   function updateBadge() {
     const b = document.getElementById("hw-badge");
@@ -273,7 +285,7 @@
   function renderHome() {
     const pending = DB.homework.map((h) => ({ h, s: hwStatus(h) })).filter((x) => !x.s.done).sort((a, b) => byDueAsc(a.h, b.h));
     const avg = avgPct(DB.attempts);
-    const recent = PAPERS.slice(-3).reverse();
+    const recent = PAPERS.slice().sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || "")).slice(0, 3);
 
     app.innerHTML = `
       <section class="hero">
@@ -378,17 +390,17 @@
             ${(h.paperIds || []).map((pid) => {
               const p = paperById(pid);
               const ok = s.donePapers.includes(pid);
-              const last = latestFor(h, pid, DB.attempts);
+              const r = hwResult(h, pid, DB.attempts);
               return p ? `
                 <div class="hw-paper">
-                  <span>${ok ? "✅" : "⬜"} ${esc(p.title)}${last ? ` <span class="small muted">· ${last.score}/${last.total}</span>` : ""}</span>
+                  <span>${ok ? "✅ " : ""}${esc(p.title)}${r ? ` <span class="small muted">· ${r.a.score}/${r.a.total}${r.n > 1 ? ` (${r.n} tries)` : ""}</span>` : ` <span class="tag">Not done</span>`}</span>
                   <a class="btn sm ${ok ? "secondary" : ""}" href="#hw${esc(h.id)}-paper-${esc(pid)}">${ok ? "Redo" : "Start"}</a>
-                </div>` : `<div class="hw-paper"><span class="muted">⚠ This paper isn't on the site yet</span></div>`;
+                </div>` : `<div class="hw-paper"><span class="muted">⚠ This paper was removed by your teacher</span></div>`;
             }).join("")}
           </div>
         </div>
         <div class="hw-actions stack">
-          <label class="check small"><input type="checkbox" data-done="${esc(h.id)}" ${s.manual ? "checked" : ""}> Mark as done</label>
+          ${s.done && !s.manual ? "" : `<label class="check small"><input type="checkbox" data-done="${esc(h.id)}" ${s.manual ? "checked" : ""}> ${s.manual ? "Marked as done" : "Mark as done"}</label>`}
         </div>
       </article>`;
 
@@ -453,7 +465,7 @@
         <div class="card">
           <h3>Last ${last12.length} attempt${last12.length === 1 ? "" : "s"}</h3>
           <div class="grade-chart" style="margin-top:1.5rem">
-            ${last12.map((a) => `<div class="col" style="height:${Math.max(3, pct(a.score, a.total))}%" title="${esc((paperById(a.paperId) || {}).title || a.paperId)} — ${pct(a.score, a.total)}%"><span>${pct(a.score, a.total)}</span></div>`).join("")}
+            ${last12.map((a) => `<div class="col" style="height:${Math.max(3, pct(a.score, a.total))}%" title="${esc(paperTitle(a.paperId))} — ${pct(a.score, a.total)}%"><span>${pct(a.score, a.total)}</span></div>`).join("")}
           </div>
         </div>
         <div class="card">
@@ -474,7 +486,7 @@
                 const p = paperById(a.paperId);
                 return `<tr>
                   <td>${fmtDate(a.date)}</td>
-                  <td>${p ? `<a href="#paper-${esc(p.id)}">${esc(p.title)}</a>` : esc(a.paperId)}${a.hwId ? ` <span class="tag">HW</span>` : ""}</td>
+                  <td>${p ? `<a href="#paper-${esc(p.id)}">${esc(p.title)}</a>` : esc(paperTitle(a.paperId))}${a.hwId ? ` <span class="tag">HW</span>` : ""}</td>
                   <td>${a.mode === "exam" ? "⏱ Exam" : "🎯 Practice"}</td>
                   <td><span class="bar-mini"><span style="width:${pct(a.score, a.total)}%"></span></span>${a.score}/${a.total} (${pct(a.score, a.total)}%)</td>
                   <td>${a.seconds ? fmtClock(a.seconds) : "–"}</td>
@@ -566,12 +578,15 @@
 
     const state = {
       mode: hw && hw.mode === "practice" ? "practice" : (hw ? "exam" : "practice"),
-      started: false, finished: false, elapsed: 0,
+      started: false, finished: false, elapsed: 0, base: 0, runStart: null,
       plays: tracks.map(() => 0), speed: 1, timer: null,
     };
     const unlocked = () => preview || state.finished;
 
     const audios = tracks.map((t) => { const a = new Audio(); a.preload = "metadata"; a.src = t.src; return a; });
+    // Embedded PDF viewers only show page 1 on iPhone/iPad and are cramped on small screens:
+    // there, show big "open the PDF" buttons instead (placed above the audio on phones).
+    const compact = isAppleTouch() || window.innerWidth <= 960;
 
     const back = preview ? ["#papers", "All papers"] : hw ? ["#homework", "Back to homework"] : ["#practice", "All papers"];
     app.innerHTML = `
@@ -589,7 +604,7 @@
         ${p.notes ? `<p>${esc(p.notes)}</p>` : ""}
       </div>
 
-      <div class="player-layout">
+      <div class="player-layout ${compact ? "compact" : ""}">
         <aside class="stack sticky">
           <div class="card stack">
             <div class="mode-switch" role="tablist" aria-label="Mode">
@@ -639,6 +654,12 @@
           </div>
         </aside>
 
+        ${compact ? `
+        <section class="card docs-card">
+          <h3>Papers</h3>
+          <div class="doc-list" id="doc-list"></div>
+          <p class="small muted" style="margin:.7rem 0 0">${isAppleTouch() ? "PDFs open full-screen in a new tab. Tap back to this tab for the audio." : "PDFs open in a new tab. Come back to this tab for the audio."}</p>
+        </section>` : `
         <section class="card">
           <div class="tabs" role="tablist">
             <button data-tab="qp" class="on">📄 Question paper</button>
@@ -646,7 +667,7 @@
             ${p.transcript ? `<button data-tab="tr">🔒 Transcript</button>` : ""}
           </div>
           <div id="tab-body"></div>
-        </section>
+        </section>`}
       </div>`;
 
     /* ---- Tabs ---- */
@@ -676,6 +697,17 @@
       if (peek) peek.addEventListener("click", () => finish(true));
     }
     $$(".tabs button").forEach((b) => b.addEventListener("click", () => { tab = b.dataset.tab; drawTab(); }));
+    function drawDocs() {
+      const docs = [["📄", "Question paper", p.questionPaper, false], ["✅", "Mark scheme", p.markScheme, true]];
+      if (p.transcript) docs.push(["📝", "Transcript", p.transcript, true]);
+      $("#doc-list").innerHTML = docs.map(([icon, label, src, lockable]) => {
+        if (!src) return `<div class="doc-btn missing"><span>📭</span><b>${label}</b><i>Not added yet</i></div>`;
+        if (lockable && !unlocked()) return `<button class="doc-btn locked" data-peek><span>🔒</span><b>${label}</b><i>Unlocks when you finish</i></button>`;
+        return `<a class="doc-btn" href="${esc(src)}" target="_blank" rel="noopener"><span>${icon}</span><b>${label}</b><i>Open ↗</i></a>`;
+      }).join("");
+      $$("#doc-list [data-peek]").forEach((b) => b.addEventListener("click", () => finish(true)));
+    }
+    const drawDocsOrTab = () => (compact ? drawDocs() : drawTab());
 
     /* ---- Timer ---- */
     const totalExamSec = (READING_MINUTES + examMinutes) * 60;
@@ -696,8 +728,9 @@
         btn.disabled = state.finished;
       }
     }
+    const runningMs = () => state.base + (state.runStart ? Date.now() - state.runStart : 0);
     function tick() {
-      state.elapsed += 1;
+      state.elapsed = Math.floor(runningMs() / 1000);
       if (state.mode === "exam" && state.elapsed >= totalExamSec) {
         stopTimer(); drawTimer();
         toast("⏰ Time's up! Put your pen down.");
@@ -709,15 +742,23 @@
     function startTimer() {
       if (state.timer || state.finished) return;
       state.started = true;
-      state.timer = setInterval(tick, 1000);
+      state.runStart = Date.now();
+      state.timer = setInterval(tick, 500);
       drawTimer(); drawTracks();
     }
-    function stopTimer() { clearInterval(state.timer); state.timer = null; }
+    function stopTimer() {
+      if (state.runStart) { state.base += Date.now() - state.runStart; state.runStart = null; }
+      clearInterval(state.timer); state.timer = null;
+      state.elapsed = Math.floor(state.base / 1000);
+    }
+    // Catch up straight away when the student comes back to the tab/app
+    const onVisible = () => { if (state.timer && document.visibilityState === "visible") tick(); };
+    document.addEventListener("visibilitychange", onVisible);
 
     $("#start-btn").addEventListener("click", () => {
       if (state.mode === "exam") {
         if (!state.started) startTimer();
-        else if (state.elapsed < READING_MINUTES * 60) { state.elapsed = READING_MINUTES * 60; drawTimer(); drawTracks(); }
+        else if (state.elapsed < READING_MINUTES * 60) { stopTimer(); state.base = READING_MINUTES * 60 * 1000; startTimer(); tick(); }
       } else {
         if (state.timer) stopTimer(); else startTimer();
         drawTimer();
@@ -732,7 +773,7 @@
       state.mode = m;
       stopTimer();
       audios.forEach((a) => { a.pause(); try { a.currentTime = 0; } catch (e) { /* ignore */ } a.playbackRate = 1; });
-      Object.assign(state, { started: false, finished: false, elapsed: 0, speed: 1 });
+      Object.assign(state, { started: false, finished: false, elapsed: 0, base: 0, runStart: null, speed: 1 });
       state.plays = tracks.map(() => 0);
       $$(".mode-switch button").forEach((b) => b.classList.toggle("on", b.dataset.mode === m));
       $("#mode-desc").innerHTML = m === "exam"
@@ -743,7 +784,7 @@
       $("#saved").innerHTML = "";
       $("#save-score").disabled = false;
       tab = "qp";
-      drawTab(); drawTimer(); drawTracks();
+      drawDocsOrTab(); drawTimer(); drawTracks();
     }
     $$(".mode-switch button").forEach((b) => b.addEventListener("click", () => setMode(b.dataset.mode)));
 
@@ -822,7 +863,7 @@
       $("#finish-btn").hidden = true;
       $("#score-area").hidden = preview;
       tab = "ms";
-      drawTab(); drawTimer(); drawTracks();
+      drawDocsOrTab(); drawTimer(); drawTracks();
       if (!preview) $("#score").focus({ preventScroll: true });
     }
     $("#finish-btn").addEventListener("click", () => finish(false));
@@ -869,6 +910,7 @@
 
     cleanup = () => {
       stopTimer();
+      document.removeEventListener("visibilitychange", onVisible);
       audios.forEach((a) => { a.pause(); a.removeAttribute("src"); a.load(); });
     };
   }
@@ -885,6 +927,8 @@
     <div class="completion"><div class="completion-bar"><span style="width:${total ? Math.round((n / total) * 100) : 0}%"></span></div>
     <span class="small"><strong>${n}</strong>/${total} done</span></div>`;
 
+  const teacherName = (email) => { const t = DB.teachers.find((x) => x.email === email); return t ? (t.firstName || t.name || email) : email; };
+  const canDelete = (item) => !item.createdBy || item.createdBy === ME.email;
   const initial = (s) => esc(String(s.firstName || s.name || s.email || "?")[0].toUpperCase());
   const avatar = (s) => `<span class="avatar sm">${s.picture ? `<img src="${esc(s.picture)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}<b>${initial(s)}</b></span>`;
 
@@ -931,7 +975,7 @@
             <div class="activity-row">
               ${avatar(a.student)}
               <div><strong>${esc(a.student.name)}</strong> scored <strong>${a.score}/${a.total}</strong> (${pct(a.score, a.total)}%)<br>
-              <span class="small muted">${esc((paperById(a.paperId) || {}).title || a.paperId)} · ${a.mode === "exam" ? "exam" : "practice"} mode · ${fmtWhen(a.date)}${a.hwId ? " · homework" : ""}</span></div>
+              <span class="small muted">${esc(paperTitle(a.paperId))} · ${a.mode === "exam" ? "exam" : "practice"} mode · ${fmtWhen(a.date)}${a.hwId ? " · homework" : ""}</span></div>
             </div>`).join("")}</div>`
           : `<p class="muted" style="margin-top:.6rem">Nothing yet. When students save a score it shows up here.</p>`}
         </section>
@@ -968,12 +1012,12 @@
       if (!c.total) return `<p class="small muted">${h.years && h.years.length ? `No students in ${esc(yearsLabel(h))} have signed up yet.` : "No students have signed up yet."}</p>`;
       return `
         <div class="table-wrap"><table class="results">
-          <thead><tr><th>Student</th><th>Status</th>${(h.paperIds || []).map((pid) => `<th>${esc((paperById(pid) || {}).title || pid)}</th>`).join("")}</tr></thead>
+          <thead><tr><th>Student</th><th>Status</th>${(h.paperIds || []).map((pid) => `<th class="paper-col" title="${esc(paperTitle(pid))}"><span>${esc(paperTitle(pid))}</span></th>`).join("")}</tr></thead>
           <tbody>${c.rows.sort((a, b) => Number(a.st.done) - Number(b.st.done)).map(({ s, st }) => `
             <tr>
               <td><div class="row" style="gap:.5rem;flex-wrap:nowrap">${avatar(s)}<span>${esc(s.name)}<br><span class="small muted">${esc(s.email)}</span></span></div></td>
               <td>${st.done ? (st.manual && st.donePapers.length < (h.paperIds || []).length ? `<span class="tag amber">Ticked done</span>` : `<span class="tag green">Done</span>`) : st.state === "overdue" ? `<span class="tag red">Missing</span>` : `<span class="tag">Not yet</span>`}</td>
-              ${(h.paperIds || []).map((pid) => { const a = latestFor(h, pid, s.attempts); return `<td>${a ? `<strong>${a.score}/${a.total}</strong> <span class="small muted">${pct(a.score, a.total)}% · ${fmtDate(a.date, { day: "numeric", month: "short" })}</span>` : `<span class="muted">—</span>`}</td>`; }).join("")}
+              ${(h.paperIds || []).map((pid) => { const r = hwResult(h, pid, s.attempts); if (!r) return `<td><span class="muted">—</span></td>`; const a = r.a; return `<td><strong>${a.score}/${a.total}</strong> <span class="small muted">${pct(a.score, a.total)}% · ${fmtDate(a.date, { day: "numeric", month: "short" })}${a.mode !== (h.mode || "exam") ? ` · ${a.mode} mode` : ""}${r.n > 1 ? ` · ${r.n} tries` : ""}</span></td>`; }).join("")}
             </tr>`).join("")}
           </tbody></table></div>`;
     };
@@ -1021,10 +1065,10 @@
                   <div class="tags" style="margin-bottom:.35rem">${past ? `<span class="tag">Closed</span>` : `<span class="tag green">Active</span>`}${yearTag(h)}<span class="tag">${h.mode === "practice" ? "🎯 Practice" : "⏱ Exam"}</span></div>
                   <h3>${esc(h.title)}</h3>
                   ${h.instructions ? `<p class="small" style="color:var(--ink-2)">${esc(h.instructions)}</p>` : ""}
-                  <p class="small muted" style="margin:0 0 .5rem">Set ${fmtDate(h.set)}${h.due ? ` · due ${fmtDate(h.due)}` : ""} · ${(h.paperIds || []).map((pid) => esc((paperById(pid) || {}).title || pid)).join(", ")}</p>
+                  <p class="small muted" style="margin:0 0 .5rem">Set ${fmtDate(h.set)}${h.due ? ` · due ${fmtDate(h.due)}` : ""} · ${(h.paperIds || []).map((pid) => esc(paperTitle(pid))).join(", ")}</p>
                   ${progressBar(c.done, c.total)}
                 </div>
-                <div class="hw-actions"><button class="btn ghost sm" data-delhw="${esc(h.id)}" style="color:var(--red)">Delete</button></div>
+                <div class="hw-actions">${canDelete(h) ? `<button class="btn ghost sm" data-delhw="${esc(h.id)}" style="color:var(--red)">Delete</button>` : `<span class="small muted">Set by ${esc(teacherName(h.createdBy))}</span>`}</div>
               </div>
               <details class="results-details"><summary>See results</summary>${resultsTable(h)}</details>
             </article>`; }).join("")}</div>`
@@ -1135,7 +1179,7 @@
                 <thead><tr><th>Date</th><th>Paper</th><th>Mode</th><th>Score</th><th>Time</th></tr></thead>
                 <tbody>${atts.map((a) => `<tr>
                   <td>${fmtDate(a.date)}</td>
-                  <td>${esc((paperById(a.paperId) || {}).title || a.paperId)}${a.hwId ? ` <span class="tag">HW${hwById(a.hwId) ? ": " + esc(hwById(a.hwId).title) : ""}</span>` : ""}</td>
+                  <td>${esc(paperTitle(a.paperId))}${a.hwId ? ` <span class="tag">HW${hwById(a.hwId) ? ": " + esc(hwById(a.hwId).title) : ""}</span>` : ""}</td>
                   <td>${a.mode === "exam" ? "⏱ Exam" : "🎯 Practice"}</td>
                   <td><span class="bar-mini"><span style="width:${pct(a.score, a.total)}%"></span></span>${a.score}/${a.total} (${pct(a.score, a.total)}%)</td>
                   <td>${a.seconds ? fmtClock(a.seconds) : "–"}</td>
@@ -1222,7 +1266,7 @@
               </div>
               <div class="paper-row-actions">
                 <a class="btn secondary sm" href="#paper-${esc(p.id)}">Preview</a>
-                ${p.uploaded ? `<button class="btn ghost sm" data-delpaper="${esc(p.id)}" style="color:var(--red)">Delete</button>` : `<span class="small muted" title="Added in the site's files (data/papers.js)">built-in</span>`}
+                ${p.uploaded ? (canDelete(p) ? `<button class="btn ghost sm" data-delpaper="${esc(p.id)}" style="color:var(--red)">Delete</button>` : `<span class="small muted">Added by ${esc(teacherName(p.createdBy))}</span>`) : `<span class="small muted" title="Added in the site's files (data/papers.js)">built-in</span>`}
               </div>
             </article>`; }).join("")}</div>`
           : `<div class="empty"><div class="icon">🎧</div><h2>No papers yet</h2><p>Use the form to upload your first listening paper. Students will see it as soon as it's published.</p></div>`}
