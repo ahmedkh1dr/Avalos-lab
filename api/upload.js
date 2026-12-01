@@ -16,6 +16,14 @@ const MAX_BYTES = 200 * 1024 * 1024; // 200 MB per file
 
 module.exports = async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
+  if (req.method === "GET") { // "is file storage connected?" — asked before a teacher uploads
+    try {
+      await L.requireSession(req, "teacher");
+      return res.status(200).json({ ready: !!process.env.BLOB_READ_WRITE_TOKEN });
+    } catch (e) {
+      return res.status(e.status || 500).json({ error: e.status ? e.message : "Something went wrong.", code: e.code });
+    }
+  }
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
   const body = L.readBody(req);
   try {

@@ -457,3 +457,76 @@ a.doc-btn:hover { border-color: var(--red); }
 .teacher-code { margin: 1rem 0 0; }
 .teacher-code input { font-size: 16px; }
 .shared-check { margin-top: .9rem; color: var(--ink-2); font-weight: 500; }
+
+/* =====================================================================
+   Round 3 fixes
+   ===================================================================== */
+/* ---------- Header: one tidy row on every screen ---------- */
+.brand, .brand-text { white-space: nowrap; }
+.nav-user, .nav-signout { display: none; }
+@media (max-width: 860px) {
+  .topbar { flex-wrap: wrap; gap: .5rem; }
+  .nav-toggle { display: block; order: 3; margin-left: .25rem; min-width: 44px; min-height: 40px; }
+  .user-chip { order: 2; margin-left: auto; }
+  .user-chip .user-meta, .user-chip .chip-signout { display: none; }
+  .nav { display: none; order: 4; width: 100%; flex-direction: column; margin: 0; padding: .25rem 0 .5rem; }
+  .nav.open { display: flex; }
+  .nav a { padding: .7rem .8rem; }
+  .nav-user { display: block; padding: .6rem .8rem .2rem; color: var(--ink-2); font-size: .9rem; border-top: 1px solid var(--line); margin-top: .35rem; overflow-wrap: anywhere; }
+  .nav-user small { color: var(--muted); }
+  .nav-signout { display: block; text-align: left; background: none; border: 0; font: inherit; font-weight: 600; color: var(--red); padding: .7rem .8rem; cursor: pointer; border-radius: 999px; }
+  .nav-signout:hover { background: #f3eee6; }
+}
+@media (max-width: 380px) { .brand { font-size: 1.1rem; } .brand-mark { width: 2rem; height: 2rem; } .topbar { padding: .6rem .75rem; } }
+/* Privacy / Terms pages: one row on phones (the other link is in the footer) */
+.legal-nav a { white-space: nowrap; }
+@media (max-width: 600px) { .legal-nav a + a { display: none; } }
+
+/* ---------- Long emails / words never push past the screen ---------- */
+body { overflow-wrap: break-word; }
+.student summary > *, .hw-paper > span, .activity-row > div, .teacher-seats .activity-row > div, .paper-row-main, .hw > div { min-width: 0; }
+.student-id { min-width: 0; flex: 1 1 200px; }
+.student-id, .email, .activity-row, .teacher-seats, .nav-user, .paper-card h3, .hw h3, .paper-row h3, .track-title, .doc-btn b,
+.page-head h1, .hero h1, .hw-paper span, .results td:first-child, .removed-list { overflow-wrap: anywhere; }
+
+/* ---------- Form rows that stay readable on small phones ---------- */
+.form-grid { display: grid; gap: .6rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.form-grid.type-row { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1.15fr) minmax(0, .9fr); }
+@media (max-width: 480px) {
+  .form-grid.type-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .form-grid.type-row > :first-child { grid-column: 1 / -1; }
+}
+.field .hint.below { display: block; margin-top: .3rem; }
+
+/* ---------- Player: papers panel per device ---------- */
+.player-layout.mode-links > .docs-card { order: -1; }           /* phones: papers above the audio */
+@media (min-width: 700px) {                                     /* iPad / tablets: audio left, PDF right */
+  .player-layout.mode-viewer { grid-template-columns: minmax(250px, 310px) minmax(0, 1fr); }
+  .player-layout.mode-viewer > aside.sticky { position: static; }
+  .player-layout.mode-viewer > .docs-card { position: sticky; top: 4.75rem; }
+}
+.docs-card .tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.docs-card .tabs::-webkit-scrollbar { display: none; }
+.docs-card .tabs button { white-space: nowrap; }
+.docs-viewer .tabs { margin-bottom: .6rem; }
+.pdfv-tools { margin-bottom: .5rem; gap: .35rem; }
+.pdfv-tools .btn.ghost { min-width: 40px; min-height: 36px; font-size: 1.1rem; border: 1px solid var(--line); }
+.pdfv-box {
+  height: calc(100vh - 13rem); height: calc(100dvh - 13rem); min-height: 380px;
+  overflow: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+  background: #e8e4de; border-radius: 10px; padding: 8px;
+}
+.pdfv-page { position: relative; width: calc(100% * var(--pdfv-zoom, 1)); margin: 0 auto 8px; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.15); }
+.pdfv-page canvas { display: block; width: 100%; height: 100%; }
+.pdfv-status { padding: 2rem 1rem; text-align: center; color: var(--muted); }
+
+/* ---------- Editing homework / papers, removed students ---------- */
+.form-card.editing { border: 2px solid var(--gold); }
+.is-editing { outline: 3px solid rgba(246, 180, 0, .55); outline-offset: 2px; }
+.removed-list summary { cursor: pointer; font-weight: 600; }
+.removed-row { padding: .5rem 0; border-top: 1px solid var(--line); flex-wrap: nowrap; }
+.removed-row .email { min-width: 0; }
+/* Privacy / Terms header: plain links, not the phone-menu styling */
+.legal-nav { padding: 0 !important; }
+.legal-nav a { padding: .45rem .8rem !important; }
+.docs-viewer .tabs button { padding: .55rem .6rem; font-size: .9rem; }

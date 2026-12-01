@@ -1,24 +1,11 @@
 /* /api/auth
-   POST   {credential, role, code?, shared?}  → verify Google ID token, check role
-          (new teachers need the teacher code), start a session (12 h if shared computer)
-   GET                        → who am I (from session token)
-   DELETE                     → sign out
+   POST   {credential, role, code?, shared?}  → check the Google ID token and the role
+          (new teachers need the teacher code; removed students are refused), start a session
+          (renewed while in use: 30 days, or 12 hours on a shared computer)
+   GET    → who am I (from session token)
+   DELETE → sign out
 */
 const L = require("./_lib");
-
-async function verifyGoogle(credential) {
-  if (typeof credential !== "string" || credential.length > 5000) throw new L.HttpError(400, "Sign-in failed. Please try again.");
-  const r = await fetch(`${L.TOKENINFO}?id_token=${encodeURIComponent(credential)}`);
-  if (!r.ok) throw new L.HttpError(401, "Google couldn't confirm that sign-in. Please try again.");
-  const p = await r.json();
-  const issOk = p.iss === "accounts.google.com" || p.iss === "https://accounts.google.com";
-  const verified = p.email_verified === true || p.email_verified === "true";
-  if (p.aud !== L.CLIENT_ID || !issOk || !p.email || Number(p.exp) * 1000 < Date.now()) {
-    throw new L.HttpError(401, "Google couldn't confirm that sign-in. Please try again.");
-  }
-  if (!verified) throw new L.HttpError(403, "That Google account's email isn't verified.");
-  return p;
-}
 
 const publicUser = (s) => ({ email: s.email, name: s.name, firstName: s.firstName, picture: s.picture, role: s.role });
 
@@ -27,7 +14,7 @@ module.exports = L.handler({
     const body = L.readBody(req);
     const role = body.role === "teacher" ? "teacher" : body.role === "student" ? "student" : null;
     if (!role) throw new L.HttpError(400, "Choose whether you're a student or a teacher.");
-    const p = await verifyGoogle(body.credential);
+    const p = await L.verifyGoogleIdToken(body.credential);
     const email = String(p.email).toLowerCase();
 
     if (role === "teacher") {
@@ -44,13 +31,18 @@ module.exports = L.handler({
       if (!seat.ok) {
         throw new L.HttpError(403, `${email} isn't registered as a teacher. If you're a student, go back and choose "I'm a student".`, "not-teacher");
       }
+    } else {
+      const [blocked] = await L.redis([["SISMEMBER", "blocked", email]]);
+      if (Number(blocked) === 1) {
+        throw new L.HttpError(403, `${email} has been removed from Avalos Lab by a teacher. If you think this is a mistake, ask your teacher to let you back in.`, "removed");
+      }
     }
 
     const now = new Date().toISOString();
     const [rawUser] = await L.redis([["GET", `user:${email}`]]);
     const prev = L.parse(rawUser) || {};
     const profile = {
-      ...prev, // keep everything already saved (year group, etc.)
+      ...prev, // keep everything already saved (year group, ticks, etc.)
       email,
       name: L.str(p.name || email, 120),
       firstName: L.str(p.given_name || String(p.name || "").split(" ")[0], 60),
@@ -59,13 +51,17 @@ module.exports = L.handler({
       lastSeen: now,
       logins: (prev.logins || 0) + 1,
       roles: [...new Set([...(prev.roles || []), role])],
+      ...(rawUser ? {} : { hwDone: {} }), // brand-new accounts start with no "done" ticks
     };
-    const session = { email, role, name: profile.name, firstName: profile.firstName, picture: profile.picture };
+    const shared = !!body.shared;
+    const session = { email, role, name: profile.name, firstName: profile.firstName, picture: profile.picture, shared };
     const token = L.newId(32);
     await L.redis([
       ["SET", `user:${email}`, JSON.stringify(profile)],
       ["SADD", "users", email],
-      ["SET", `sess:${token}`, JSON.stringify(session), "EX", String(body.shared ? L.SHARED_SESSION_TTL : L.SESSION_TTL)],
+      ["SET", `sess:${token}`, JSON.stringify(session), "EX", String(shared ? L.SHARED_SESSION_TTL : L.SESSION_TTL)],
+      ["SADD", `usess:${email}`, token],
+      ["EXPIRE", `usess:${email}`, String(L.SESSION_TTL + 86400)],
     ]);
     res.status(200).json({ token, user: publicUser(session) });
   },
@@ -77,7 +73,11 @@ module.exports = L.handler({
 
   async DELETE(req, res) {
     const token = L.tokenFrom(req);
-    if (token) await L.redis([["DEL", `sess:${token}`]]);
+    if (token) {
+      const [raw] = await L.redis([["GET", `sess:${token}`]]);
+      const s = L.parse(raw);
+      await L.redis([["DEL", `sess:${token}`], ...(s && s.email ? [["SREM", `usess:${s.email}`, token]] : [])]);
+    }
     res.status(200).json({ ok: true });
   },
 });

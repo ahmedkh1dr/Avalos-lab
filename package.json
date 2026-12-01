@@ -1,14 +1,16 @@
 {
   "name": "avalos-lab",
   "private": true,
-  "description": "Avalos Lab — IGCSE Spanish listening practice",
+  "description": "Avalos Lab \u2014 IGCSE Spanish listening practice",
   "scripts": {
-    "build:blob-client": "esbuild scripts/blob-client-entry.js --bundle --minify --format=iife --global-name=VercelBlobClient --platform=browser --outfile=js/vendor/blob-client.js"
+    "build:blob-client": "esbuild scripts/blob-client-entry.js --bundle --minify --format=iife --global-name=VercelBlobClient --platform=browser --outfile=js/vendor/blob-client.js",
+    "vendor:pdfjs": "mkdir -p js/vendor/pdfjs && cp node_modules/pdfjs-dist/legacy/build/pdf.min.js node_modules/pdfjs-dist/legacy/build/pdf.worker.min.js node_modules/pdfjs-dist/LICENSE js/vendor/pdfjs/ && cp -r node_modules/pdfjs-dist/standard_fonts js/vendor/pdfjs/"
   },
   "dependencies": {
     "@vercel/blob": "^1.1.1"
   },
   "devDependencies": {
-    "esbuild": "^0.25.0"
+    "esbuild": "^0.25.0",
+    "pdfjs-dist": "^3.11.174"
   }
 }

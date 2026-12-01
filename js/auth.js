@@ -2,8 +2,11 @@
    AVALOS LAB — sign-in
    Step 1: "I'm a student" / "I'm a teacher"
    Step 2: Sign in with Google → the server checks the Google token and
-           the role (teachers must be on the server's teacher list) and
-           returns a session token used for every API call.
+           the role (new teachers need the teacher code) and returns a
+           session token used for every API call.
+   If a session runs out while the site is open, the sign-in screen is shown
+   on top of the page and the request is retried afterwards — nothing on the
+   page (like an unsaved score) is lost.
    ===================================================================== */
 (function () {
   "use strict";
@@ -17,6 +20,7 @@
   let role = null;
   let onSignedIn = null;
   let gsiReady = false;
+  let reauth = null; // { promise, resolve } while asking an already-signed-in person to sign in again
 
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -24,6 +28,9 @@
   // Normal: remembered on this device (localStorage). Shared computer: only until the browser closes (sessionStorage).
   function readToken() {
     try { return sessionStorage.getItem(TOKEN_KEY) || localStorage.getItem(TOKEN_KEY); } catch (e) { return null; }
+  }
+  function wasShared() {
+    try { return !!sessionStorage.getItem(TOKEN_KEY); } catch (e) { return false; }
   }
   function saveToken(t, shared) {
     token = t;
@@ -34,7 +41,8 @@
   }
 
   /* ---------- API ---------- */
-  async function api(path, { method = "GET", body, quiet401 = false } = {}) {
+  async function api(path, opts = {}) {
+    const { method = "GET", body, quiet401 = false, retried = false } = opts;
     const headers = {};
     if (body) headers["Content-Type"] = "application/json";
     if (token) headers.Authorization = "Bearer " + token;
@@ -42,13 +50,18 @@
     try {
       r = await fetch("/api/" + path, { method, headers, body: body ? JSON.stringify(body) : undefined });
     } catch (e) {
-      const err = new Error("Couldn't reach Avalos Lab. Check your internet connection.");
+      const err = new Error("Couldn't reach Avalos Lab. Check your internet connection and try again.");
       err.code = "offline";
       throw err;
     }
     let data = {};
     try { data = await r.json(); } catch (e) { /* ignore */ }
     if (r.status === 401 && token && !quiet401) {
+      if (data.code === "removed") { showRemoved(data.error); throw Object.assign(new Error(data.error), { status: 401, code: "removed" }); }
+      if (user && !retried) {
+        await signInAgain();                    // shows Google sign-in over the page
+        return api(path, { ...opts, retried: true }); // …then carries on with the same request
+      }
       saveToken(null);
       location.reload();
     }
@@ -79,10 +92,12 @@
     showMsg("");
     $("#google-title").textContent = r === "teacher" ? "Sign in as a teacher" : "Sign in as a student";
     $("#google-sub").textContent = r === "teacher"
-      ? "Use the Google account your teacher access is registered to."
+      ? "First time as a teacher? Type the teacher code below, then sign in with Google. Already a teacher here? Just sign in."
       : "Use your own Google account so your scores are saved to you.";
     $("#step-google").dataset.role = r;
     $("#teacher-code-wrap").hidden = r !== "teacher";
+    $("#role-back").hidden = false;
+    $("#reauth-signout").hidden = true;
     showStep("google");
     renderGoogleButton();
   }
@@ -101,8 +116,10 @@
           google.accounts.id.initialize({ client_id: CLIENT_ID, callback: onCredential, auto_select: false, ux_mode: "popup" });
           gsiReady = true;
         }
+        // Fit the button to the card (Google allows 200–400px), so it never sticks out on small phones.
+        const width = Math.max(200, Math.min(280, Math.floor(box.getBoundingClientRect().width) || 280));
         google.accounts.id.renderButton(box, {
-          theme: "filled_black", size: "large", shape: "pill", text: "signin_with", logo_alignment: "left", width: 280,
+          theme: "filled_black", size: "large", shape: "pill", text: "signin_with", logo_alignment: "left", width,
         });
         return;
       }
@@ -116,7 +133,21 @@
     try {
       const shared = $("#shared").checked;
       const code = role === "teacher" ? $("#teacher-code").value.trim() : "";
-      const out = await api("auth", { method: "POST", body: { credential: resp.credential, role, code, shared } });
+      const out = await api("auth", { method: "POST", body: { credential: resp.credential, role, code, shared }, quiet401: true });
+      if (reauth) {
+        if (out.user.email !== user.email || out.user.role !== user.role) {
+          // A different person signed in: start fresh for them.
+          saveToken(out.token, shared);
+          location.hash = "";
+          location.reload();
+          return;
+        }
+        saveToken(out.token, shared);
+        hideLogin();
+        const r = reauth; reauth = null;
+        r.resolve();
+        return;
+      }
       saveToken(out.token, shared);
       enter(out.user);
     } catch (e) {
@@ -130,6 +161,41 @@
     $("#login").hidden = false;
     showStep("role");
   }
+  function hideLogin() {
+    document.body.classList.remove("locked");
+    $("#login").hidden = true;
+    showMsg("");
+  }
+
+  /* Sign-in ran out while the page is open: ask the same person to sign in again, keep the page. */
+  function signInAgain() {
+    if (reauth) return reauth.promise;
+    let resolve;
+    const promise = new Promise((r) => { resolve = r; });
+    reauth = { promise, resolve };
+    role = user.role;
+    document.body.classList.add("locked");
+    $("#login").hidden = false;
+    $("#google-title").textContent = "Please sign in again";
+    $("#google-sub").textContent = `Your sign-in has run out. Sign in again as ${user.email} to carry on — nothing on this page is lost.`;
+    $("#teacher-code-wrap").hidden = true;
+    $("#role-back").hidden = true;
+    $("#reauth-signout").hidden = false;
+    $("#shared").checked = wasShared();
+    showMsg("");
+    showStep("google");
+    renderGoogleButton();
+    return promise;
+  }
+
+  function showRemoved(message) {
+    saveToken(null);
+    user = null; reauth = null;
+    document.body.classList.add("locked");
+    $("#login").hidden = false;
+    showStep("role");
+    showMsg(esc(message || "This account has been removed from Avalos Lab by a teacher."), "error");
+  }
 
   function renderUserChip(u) {
     const chip = $("#user-chip");
@@ -140,7 +206,7 @@
         <span class="user-name" title="${esc(u.email)}">${esc(u.firstName || u.name)}</span>
         <span class="role-pill ${u.role}">${u.role === "teacher" ? "Teacher" : "Student"}</span>
       </span>
-      <button class="btn ghost sm" id="sign-out">Sign out</button>`;
+      <button class="btn ghost sm chip-signout" id="sign-out">Sign out</button>`;
     const img = chip.querySelector("img");
     if (img) img.addEventListener("error", () => { img.replaceWith(document.createTextNode(initial)); });
     chip.hidden = false;
@@ -149,14 +215,15 @@
 
   function enter(u) {
     user = u;
-    document.body.classList.remove("locked");
+    hideLogin();
     document.body.dataset.role = u.role;
-    $("#login").hidden = true;
     renderUserChip(u);
     if (onSignedIn) { const f = onSignedIn; onSignedIn = null; f(u); }
   }
 
   async function signOut() {
+    if (window.AvalosAuth.beforeSignOut && !(await window.AvalosAuth.beforeSignOut())) return;
+    window.AvalosAuth.leaving = true;
     try { await api("auth", { method: "DELETE", quiet401: true }); } catch (e) { /* ignore */ }
     saveToken(null);
     try { google.accounts.id.disableAutoSelect(); } catch (e) { /* ignore */ }
@@ -167,6 +234,7 @@
   /* ---------- start ---------- */
   document.querySelectorAll("[data-pick-role]").forEach((b) => b.addEventListener("click", () => chooseRole(b.dataset.pickRole)));
   $("#role-back").addEventListener("click", () => { showMsg(""); showStep("role"); });
+  $("#reauth-signout").addEventListener("click", () => { reauth = null; saveToken(null); location.hash = ""; location.reload(); });
 
   window.AvalosAuth = {
     async start(cb) {
@@ -179,12 +247,14 @@
       } catch (e) {
         if (e.status === 401 || e.status === 403) saveToken(null);
         showLogin();
-        if (e.status !== 401) showMsg(esc(e.message), "error");
+        if (e.status !== 401 && e.code !== "removed") showMsg(esc(e.message), "error");
       }
     },
     user: () => user,
     token: () => token,
     api,
     signOut,
+    beforeSignOut: null, // set by the app: return false to stay (e.g. an exam is in progress)
+    leaving: false,
   };
 })();
