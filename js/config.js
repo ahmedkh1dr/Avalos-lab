@@ -8,7 +8,7 @@
 window.AVALOS_CONFIG = {
   // Paste the Client ID from Google Cloud Console here, e.g.
   // "1234567890-abc123def456.apps.googleusercontent.com"
-  googleClientId: "",
+  googleClientId: "712563939820-ig1esg2abchpuh19pbv1pce33dc3fjei.apps.googleusercontent.com",
 
   // Who may sign in. Leave BOTH lists empty to allow any Google account.
   // allowedDomains: only accounts ending in these domains, e.g. ["myschool.org"]
