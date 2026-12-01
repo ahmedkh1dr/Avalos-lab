@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Avalos Lab — IGCSE Spanish Listening</title>
+  <meta name="description" content="Avalos Lab: Edexcel International GCSE Spanish listening practice, mark schemes and homework." />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎧</text></svg>" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <a href="#/" class="brand">
+      <span class="brand-mark">🎧</span>
+      <span class="brand-text">Avalos <strong>Lab</strong></span>
+    </a>
+    <button class="nav-toggle" aria-label="Menu" aria-expanded="false">☰</button>
+    <nav class="nav">
+      <a href="#/" data-nav="home">Inicio</a>
+      <a href="#/practice" data-nav="practice">Practice</a>
+      <a href="#/homework" data-nav="homework">Homework <span class="badge" id="hw-badge" hidden></span></a>
+      <a href="#/progress" data-nav="progress">My progress</a>
+      <a href="#/teacher" data-nav="teacher" class="nav-teacher">Teacher tools</a>
+    </nav>
+  </header>
+
+  <main id="app" tabindex="-1"></main>
+
+  <footer class="footer">
+    <p>Avalos Lab · Edexcel International GCSE Spanish (4SP1) · Paper 1 Listening practice</p>
+    <p class="muted">Your scores are saved on this device only.</p>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="data/papers.js"></script>
+  <script src="data/homework.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
