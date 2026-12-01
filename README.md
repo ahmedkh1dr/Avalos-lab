@@ -13,7 +13,29 @@ Listening practice for **Edexcel International GCSE Spanish (4SP1) — Paper 1 L
 - **Self-marking** — enter a score, it's saved to **My progress** (history, chart, per-theme averages, export/import backup).
 - **Homework** — see what's set, what's due/overdue, open the paper linked to the homework, and **copy a result summary** to send to Miss Avalos.
 
-> Scores are stored in each student's browser (no accounts, no server).
+> Students sign in with Google. Scores are stored in the browser, per Google account (no server).
+
+## Google sign-in
+
+The whole site sits behind a **Sign in with Google** screen (Google is the only way in). Each Google account gets its own scores on the device, results are labelled with the student's Google name and email, and *Teacher tools* can be limited to Miss Avalos.
+
+### Switch it on (one-time, ~5 minutes)
+1. Go to <https://console.cloud.google.com/> and create a project (e.g. "Avalos Lab").
+2. **APIs & Services → OAuth consent screen**: choose *External* (or *Internal* if it's a school Google Workspace), app name "Avalos Lab", add your email, save.
+3. **APIs & Services → Credentials → Create credentials → OAuth client ID** → type **Web application**.
+4. Under **Authorised JavaScript origins** add the site's address, e.g. `https://avalos-lab.vercel.app` (and `http://localhost:8000` for testing). No redirect URIs needed.
+5. Copy the **Client ID** and paste it into `js/config.js` → `googleClientId`.
+
+### Choose who can get in — `js/config.js`
+```js
+allowedDomains: ["myschool.org"],          // only school accounts (empty = any Google account)
+allowedEmails:  ["student@gmail.com"],     // extra individual accounts
+teacherEmails:  ["m.avalos@myschool.org"], // only these see Teacher tools (empty = everyone)
+```
+
+> This is a browser-side sign-in gate: it controls who gets into the app, but files on a static host (audio, PDFs) can still be opened by anyone who has their exact link. Locking the files themselves needs a server check (e.g. Vercel middleware) — ask if you need that.
+>
+> Google sign-in only works from a web address (`https://…` or `http://localhost`), not by double-clicking `index.html`.
 
 ## Adding content (Miss Avalos / site admin)
 
@@ -34,7 +56,7 @@ To remove homework or a paper, delete its `{ ... },` block.
 
 It's a plain static site — no build step.
 
-- **Locally:** open `index.html` in a browser (or run `python3 -m http.server` in this folder and go to http://localhost:8000).
+- **Locally:** run `python3 -m http.server 8000` in this folder and go to http://localhost:8000 (Google sign-in needs a web address).
 - **Online (free):** GitHub → *Settings → Pages* → Source: *Deploy from a branch* → pick the branch and `/ (root)`. The site will be at `https://<user>.github.io/<repo>/`.
 
 ## Files
@@ -42,6 +64,8 @@ It's a plain static site — no build step.
 ```
 index.html          page shell
 css/style.css       styles
+js/config.js        ← Google Client ID + who's allowed in
+js/auth.js          Google sign-in / login screen
 js/app.js           the app (routing, player, homework, progress, teacher tools)
 data/papers.js      ← listening papers go here
 data/homework.js    ← homework goes here

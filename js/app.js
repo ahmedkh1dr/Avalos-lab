@@ -10,7 +10,10 @@
   const HOMEWORK = Array.isArray(window.AVALOS_HOMEWORK) ? window.AVALOS_HOMEWORK : [];
   const THEMES = window.AVALOS_THEMES || {};
   const READING_MINUTES = 5;
-  const STORE_KEY = "avalosLab.v1";
+  const LEGACY_KEY = "avalosLab.v1";
+  const Auth = window.AvalosAuth;
+  const me = () => (Auth && Auth.user()) || null;
+  const storeKey = () => (me() ? `${LEGACY_KEY}:${me().email.toLowerCase()}` : LEGACY_KEY);
 
   const app = document.getElementById("app");
 
@@ -91,12 +94,12 @@
   const Store = {
     load() {
       try {
-        const d = JSON.parse(localStorage.getItem(STORE_KEY)) || {};
-        return { name: d.name || "", attempts: d.attempts || [], hwDone: d.hwDone || {} };
-      } catch (e) { return { name: "", attempts: [], hwDone: {} }; }
+        const d = JSON.parse(localStorage.getItem(storeKey()) || localStorage.getItem(LEGACY_KEY)) || {};
+        return { name: d.name || (me() ? me().name : ""), attempts: d.attempts || [], hwDone: d.hwDone || {} };
+      } catch (e) { return { name: me() ? me().name : "", attempts: [], hwDone: {} }; }
     },
     save(d) {
-      try { localStorage.setItem(STORE_KEY, JSON.stringify(d)); }
+      try { localStorage.setItem(storeKey(), JSON.stringify(d)); }
       catch (e) { toast("Couldn't save on this device (storage blocked)"); }
     },
     update(fn) { const d = Store.load(); fn(d); Store.save(d); return d; },
@@ -138,6 +141,7 @@
   /* ------------------------------------------------------------------
      Router
   ------------------------------------------------------------------ */
+  const canTeach = () => !Auth || Auth.isTeacher();
   let cleanup = null;
   function route() {
     if (cleanup) { try { cleanup(); } catch (e) { /* ignore */ } cleanup = null; }
@@ -158,7 +162,7 @@
       case "paper": renderPaper(paperId, hw); break;
       case "homework": renderHomework(); break;
       case "progress": renderProgress(); break;
-      case "teacher": renderTeacher(); break;
+      case "teacher": canTeach() ? renderTeacher() : renderNotFound("Teacher tools are for Miss Avalos only"); break;
       default: renderNotFound();
     }
     updateBadge();
@@ -222,7 +226,7 @@
     app.innerHTML = `
       <section class="hero">
         <div class="eyebrow">Edexcel International GCSE · Spanish</div>
-        <h1>¡Bienvenidos a Avalos Lab!</h1>
+        <h1>${me() && me().firstName ? `¡Hola, ${esc(me().firstName)}!` : "¡Bienvenidos a Avalos Lab!"}</h1>
         <p>Practise your Paper 1 listening, check your answers against the mark schemes, and keep on top of the homework Miss Avalos sets.</p>
         <div class="row" style="margin-top:1.25rem">
           <a class="btn" href="#practice">Start practising</a>
@@ -654,7 +658,7 @@
   function resultText(hw, data = Store.load()) {
     const lines = [];
     lines.push(`Avalos Lab — homework result`);
-    lines.push(`Student: ${data.name || "(add your name in My progress)"}`);
+    lines.push(`Student: ${data.name || "(add your name in My progress)"}${me() ? ` <${me().email}>` : ""}`);
     lines.push(`Homework: ${hw.title}${hw.due ? ` (due ${fmtDate(hw.due)})` : ""}`);
     (hw.paperIds || []).forEach((pid) => {
       const p = paperById(pid);
@@ -867,7 +871,7 @@
     });
     $("#reset").addEventListener("click", async () => {
       if (!(await ask("Delete ALL your scores and homework ticks on this device? This can't be undone."))) return;
-      try { localStorage.removeItem(STORE_KEY); } catch (e) { /* ignore */ }
+      try { localStorage.removeItem(storeKey()); localStorage.removeItem(LEGACY_KEY); } catch (e) { /* ignore */ }
       renderProgress(); updateBadge();
     });
   }
@@ -1047,7 +1051,11 @@
     nav.classList.toggle("open");
     e.currentTarget.setAttribute("aria-expanded", nav.classList.contains("open"));
   });
-  window.addEventListener("hashchange", route);
-  window.addEventListener("storage", updateBadge);
-  route();
+  function start() {
+    $$('[data-nav="teacher"]').forEach((a) => (a.hidden = !canTeach()));
+    window.addEventListener("hashchange", route);
+    window.addEventListener("storage", updateBadge);
+    route();
+  }
+  if (Auth) Auth.start(start); else start();
 })();
