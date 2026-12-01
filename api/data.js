@@ -30,14 +30,14 @@ module.exports = L.handler({
 
     // teacher
     const [hw, emails] = await L.redis([["HGETALL", "hw"], ["SMEMBERS", "users"]]);
-    const studentEmails = (emails || []).filter((e) => !L.isTeacherEmail(e));
+    const all = emails || [];
     const cmds = [];
-    studentEmails.forEach((e) => cmds.push(["GET", `user:${e}`], ["HGETALL", `att:${e}`], ["HGETALL", `done:${e}`]));
+    all.forEach((e) => cmds.push(["GET", `user:${e}`], ["HGETALL", `att:${e}`], ["HGETALL", `done:${e}`]));
     const out = cmds.length ? await L.redis(cmds) : [];
-    const students = studentEmails.map((e, i) => {
+    const students = all.map((e, i) => {
       const p = L.parse(out[i * 3]) || { email: e, name: e };
       return { ...p, attempts: L.hashValues(out[i * 3 + 1]), hwDone: L.hashObject(out[i * 3 + 2]) };
-    });
+    }).filter((p) => (p.roles ? p.roles.includes("student") : !L.isTeacherEmail(p.email)));
     res.status(200).json({ homework: L.hashValues(hw), students });
   },
 });

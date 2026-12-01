@@ -5,7 +5,7 @@ Live at **<https://avalos-lab.vercel.app>** (Vercel, auto-deploys from the `clau
 
 ## Two sides, chosen at sign-in
 
-Sign-in starts with **"I'm a student" / "I'm a teacher"**, then **Sign in with Google** (Google is the only way in). The server checks the role: only Google accounts on the teacher list can get into the teacher side, so students can never create or change homework.
+Sign-in starts with **"I'm a student" / "I'm a teacher"**, then **Sign in with Google** (Google is the only way in). The server checks the role: once the teacher list is switched on (see setup step 2), only Google accounts on it can get into the teacher side, so students can't create or change homework.
 
 | Student | Teacher |
 |---|---|
@@ -24,7 +24,11 @@ The **player** has 🎯 *Practice* mode (pause, rewind, 0.75–1.25× speed) and
 3. **Deployments** → latest → **Redeploy**, so the site picks them up.
 
 ### 2. Teacher accounts
-Add the teacher Google emails to `api/_config.js` → `teacherEmails`, **or** in Vercel → Settings → Environment Variables add `TEACHER_EMAILS` = `a@x.com,b@y.com` and redeploy.
+**Right now `anyoneCanBeTeacher` is `true` in `api/_config.js`: any Google account can choose "I'm a teacher".** To lock it down:
+1. Add the teacher Google emails to `teacherEmails` in `api/_config.js` (or set `TEACHER_EMAILS` = `a@x.com,b@y.com` in Vercel → Settings → Environment Variables).
+2. Set `anyoneCanBeTeacher: false` (or `ANYONE_CAN_BE_TEACHER=false` in Vercel) and redeploy.
+
+Anyone who isn't on the list then loses teacher access straight away, even if they're already signed in.
 
 ### 3. Google sign-in (already done)
 The OAuth Client ID is in `js/config.js` and `api/_config.js`. In Google Cloud → Google Auth Platform it must have `https://avalos-lab.vercel.app` as an *Authorised JavaScript origin*, `avalos-lab.vercel.app` as an authorised domain, and the app must be **published** (Audience → Publish app). Privacy policy: `/privacy.html`, terms: `/terms.html`.

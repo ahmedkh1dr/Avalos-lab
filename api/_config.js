@@ -1,8 +1,8 @@
 /* =====================================================================
    AVALOS LAB — SERVER SETTINGS
    ---------------------------------------------------------------------
-   Only Google accounts listed in teacherEmails can sign in as a teacher.
-   Everyone else can only sign in as a student.
+   Who can sign in as a teacher: the accounts in teacherEmails — or, while
+   anyoneCanBeTeacher is true, everyone.
 
    You can also (or instead) set these in Vercel → Settings →
    Environment Variables:
@@ -15,4 +15,9 @@ module.exports = {
 
   // e.g. ["m.avalos@myschool.org"]
   teacherEmails: [],
+
+  // TEMPORARY: true = ANY Google account can choose "I'm a teacher".
+  // Set to false once teacherEmails is filled in, so only those accounts can.
+  // (Vercel env var ANYONE_CAN_BE_TEACHER=true/false overrides this.)
+  anyoneCanBeTeacher: true,
 };

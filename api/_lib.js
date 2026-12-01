@@ -2,7 +2,7 @@
    Storage: Upstash Redis over its REST API (no npm packages needed).
    Keys:
      sess:<token>     JSON {email, role, name, firstName, picture}  (expires)
-     user:<email>     JSON profile {email, name, firstName, picture, firstSeen, lastSeen, logins}
+     user:<email>     JSON profile {email, name, firstName, picture, firstSeen, lastSeen, logins, roles[]}
      users            SET of emails that have signed in
      hw               HASH homeworkId -> JSON homework
      att:<email>      HASH attemptId  -> JSON attempt
@@ -53,7 +53,10 @@ function hashObject(flat) {
   return o;
 }
 
+const ENV_OPEN = String(process.env.ANYONE_CAN_BE_TEACHER || "").toLowerCase();
+const OPEN_TEACHERS = ENV_OPEN ? ENV_OPEN === "true" : !!CONFIG.anyoneCanBeTeacher;
 const isTeacherEmail = (email) => TEACHERS.includes(String(email || "").toLowerCase());
+const canBeTeacher = (email) => OPEN_TEACHERS || isTeacherEmail(email);
 const newId = (bytes = 6) => crypto.randomBytes(bytes).toString("hex");
 const str = (v, max) => String(v == null ? "" : v).trim().slice(0, max);
 const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ""));
@@ -71,7 +74,7 @@ async function getSession(req) {
   const s = parse(raw);
   if (!s || !s.email) return null;
   // A teacher removed from the list loses teacher access immediately.
-  if (s.role === "teacher" && !isTeacherEmail(s.email)) return null;
+  if (s.role === "teacher" && !canBeTeacher(s.email)) return null;
   return { ...s, token };
 }
 
@@ -104,6 +107,6 @@ function handler(methods) {
 
 module.exports = {
   CLIENT_ID, TOKENINFO, SESSION_TTL, HttpError,
-  redis, parse, hashValues, hashObject, isTeacherEmail, newId, str, isDate,
+  redis, parse, hashValues, hashObject, isTeacherEmail, canBeTeacher, newId, str, isDate,
   tokenFrom, getSession, requireSession, readBody, handler,
 };

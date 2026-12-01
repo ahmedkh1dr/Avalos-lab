@@ -29,7 +29,7 @@ module.exports = L.handler({
     const p = await verifyGoogle(body.credential);
     const email = String(p.email).toLowerCase();
 
-    if (role === "teacher" && !L.isTeacherEmail(email)) {
+    if (role === "teacher" && !L.canBeTeacher(email)) {
       throw new L.HttpError(403, `${email} isn't registered as a teacher. If you're a student, go back and choose "I'm a student".`, "not-teacher");
     }
 
@@ -44,6 +44,7 @@ module.exports = L.handler({
       firstSeen: prev.firstSeen || now,
       lastSeen: now,
       logins: (prev.logins || 0) + 1,
+      roles: [...new Set([...(prev.roles || []), role])],
     };
     const session = { email, role, name: profile.name, firstName: profile.firstName, picture: profile.picture };
     const token = L.newId(32);
