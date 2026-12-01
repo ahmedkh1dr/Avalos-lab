@@ -24,6 +24,7 @@ The whole site sits behind a **Sign in with Google** screen (Google is the only 
 2. **APIs & Services → OAuth consent screen**: choose *External* (or *Internal* if it's a school Google Workspace), app name "Avalos Lab", add your email, save.
 3. **APIs & Services → Credentials → Create credentials → OAuth client ID** → type **Web application**.
 4. Under **Authorised JavaScript origins** add `https://avalos-lab.vercel.app` (and `http://localhost:8000` for testing). No redirect URIs needed.
+   On the **Branding** page use: authorised domain `avalos-lab.vercel.app`, home page `https://avalos-lab.vercel.app`, privacy policy `https://avalos-lab.vercel.app/privacy.html`, terms `https://avalos-lab.vercel.app/terms.html`. Skip the logo (it triggers Google verification). Then **Audience → Publish app**.
 5. Copy the **Client ID** and paste it into `js/config.js` → `googleClientId`.
 
 ### Choose who can get in — `js/config.js`
@@ -64,6 +65,8 @@ It's a plain static site — no build step.
 ```
 index.html          page shell
 css/style.css       styles
+privacy.html        Privacy Policy (public, no sign-in)
+terms.html          Terms of Service (public, no sign-in)
 js/config.js        ← Google Client ID + who's allowed in
 js/auth.js          Google sign-in / login screen
 js/app.js           the app (routing, player, homework, progress, teacher tools)
