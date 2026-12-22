@@ -1,0 +1,29 @@
+{
+  "_help": "Named places. at = [lon, lat]. kind: 4 mall, 5 office, 6 mosque, 7 school. style is read by src/world/buildings.js. Plain-text names only, no brand logos.",
+  "buildings": [
+    {"sign": "HYPER ONE", "ar": "هايبر وان", "at": [31.0212, 30.0303], "style": "hyper", "kind": 4, "height": 13},
+    {"sign": "AL RABWA CLUB", "ar": "نادي الربوة", "at": [30.9920, 30.0627], "style": "club", "kind": 4, "height": 8},
+    {"sign": "AMERICANA PLAZA", "ar": "أمريكانا بلازا", "at": [31.0136, 30.0275], "style": "mall", "kind": 4, "height": 14},
+    {"sign": "ARKAN PLAZA", "ar": "أركان بلازا", "at": [31.0036, 30.0203], "style": "mall", "kind": 4, "height": 15},
+    {"sign": "CAPITAL PROMENADE", "ar": "كابيتال بروميناد", "at": [31.01345, 30.02434], "style": "mall", "kind": 4, "height": 14},
+    {"sign": "ALLEGRIA CLUBHOUSE", "ar": "أليجريا", "at": [30.96401, 30.06826], "style": "club", "kind": 4, "height": 8},
+    {"sign": "WALK OF CAIRO", "ar": "ووك أوف كايرو", "at": [30.9528, 30.0781], "style": "mall", "kind": 4, "height": 10},
+    {"sign": "ETAPA SQUARE", "ar": "إيتابا سكوير", "at": [30.9774, 30.0575], "style": "mall", "kind": 4, "height": 13}
+  ],
+  "parking": [
+    {"name": "Hyper One", "outline": [[31.0196, 30.0302], [31.0211, 30.0285], [31.0236, 30.0303], [31.0216, 30.0325]]}
+  ],
+  "points": [
+    {"sign": "Zed Park", "ar": "زد بارك", "at": [30.9962, 30.0444]},
+    {"sign": "Allegria", "ar": "أليجريا", "at": [30.9598, 30.0722]},
+    {"sign": "Al Rabwa", "ar": "الربوة", "at": [30.9864, 30.0660]},
+    {"sign": "Alex Desert Rd", "ar": "طريق إسكندرية الصحراوي", "at": [30.9745, 30.0880]}
+  ],
+  "spawns": [
+    {"name": "Nozha Street, by Rabwa", "at": [30.9930, 30.0640], "toward": [31.0200, 30.0320]},
+    {"name": "Hyper One", "at": [31.0188, 30.0322], "toward": [30.9930, 30.0640]},
+    {"name": "Allegria", "at": [30.9728, 30.0680], "toward": [30.9700, 30.0790]},
+    {"name": "Rabwa Gate", "at": [30.9800, 30.0660], "toward": [30.9760, 30.0800]},
+    {"name": "Arkan Plaza", "at": [31.0045, 30.0230], "toward": [30.9950, 30.0310]}
+  ]
+}
