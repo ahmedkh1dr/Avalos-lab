@@ -1,6 +1,0 @@
-pyarrow
-shapely>=2.0
-numpy
-scipy
-pillow
-mapbox_earcut

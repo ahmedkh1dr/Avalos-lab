@@ -1,8 +1,0 @@
-{
-  "name": "zayed-drive",
-  "version": "0.1.0",
-  "description": "Free-roam driving in a 1:1 Sheikh Zayed City, Egypt. Three.js, no build step.",
-  "type": "module",
-  "private": true,
-  "scripts": { "start": "node tools/serve.js", "test": "node tools/test.mjs", "pack": "node tools/pack.mjs", "map:fetch": "python3 tools/fetch_map_data.py", "map:build": "python3 tools/build_map.py" }
-}
