@@ -10,7 +10,7 @@ Free-roam driving in a **1:1 scale Sheikh Zayed City, Egypt**. No missions, no t
 npm start          # Node 18+, nothing to install
 ```
 
-Open <http://localhost:8080>. It also runs on any static host (GitHub Pages, Vercel, Netlify): there is no build step. Opening `index.html` by double-clicking will not work, because browsers block map loading from `file://`.
+Open <http://localhost:8080>. It also runs on any static host (GitHub Pages, Vercel, Netlify): there is no build step. For hosting, `npm run pack` writes a `dist/` folder with the map bundled into fewer files. Opening `index.html` by double-clicking will not work, because browsers block map loading from `file://`.
 
 | Key | Action | Key | Action |
 |---|---|---|---|

@@ -51,6 +51,8 @@ npm test
 - `data/chunks/X_Z.json`: `buildings [kind, height, seed, footprint, {name, style}?]`, shop `signs`, `walls`, `props`.
 - `data/chunks/X_Z.bin`: little-endian. `layerCount`, then per layer `surface, verts, indices` + uint16 cm pairs + indices (uint16 padded to 4 bytes, or uint32 if verts >= 65536); then kerbs and lane paint as counted int32 arrays.
 
+`npm run pack` bundles chunks into `dist/data/pack_*.bin` for hosting; `world.js` reads either form. Test it with `node tools/serve.js dist`.
+
 ## Debugging
 
 `window.ZD` exposes the running game: `ZD.place(x, z, heading)`, `ZD.toRoad(x, z)`, `ZD.setTime('night')`. URL options: `?q=low|medium|high&time=night&spawn=1&go`.

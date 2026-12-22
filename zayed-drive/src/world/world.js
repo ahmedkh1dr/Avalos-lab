@@ -51,10 +51,17 @@ export class World {
     for (const d of this.decks) for (let i = 0; i + 1 < d.pts.length; i++) { const a = d.pts[i], b = d.pts[i + 1], dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz, t = ((x - a[0]) * dx + (z - a[1]) * dz) / l2; if (t < 0 || t > 1) continue; const off = Math.abs((x - a[0]) * dz - (z - a[1]) * dx) / Math.sqrt(l2); if (off > d.w / 2) continue; const yy = a[2] + (b[2] - a[2]) * t; if (yy > h && y > yy - 1.2) { h = yy; type = 0; } }
     this.hitType = type; return h;
   }
+  // One chunk's two files, either loose (data/chunks) or from a pack made by tools/pack.mjs
+  async chunkFiles(k) {
+    const P = this.data.packSize, get = async (f) => { const r = await fetch(this.base + f); if (!r.ok) throw Error(`${f}: ${r.status}`); return r; };
+    if (!P) return Promise.all([get(`chunks/${k}.bin`).then(r => r.arrayBuffer()), get(`chunks/${k}.json`).then(r => r.json())]);
+    const g = k.split('_').map(v => Math.floor(v / P)).join('_'); this.packs ??= new Map(); if (!this.packs.has(g)) { const p = get(`pack_${g}.bin`).then(r => r.arrayBuffer()).then(b => { const n = new DataView(b).getUint32(0, true); return { b, o: 4 + n, head: JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))) }; }); p.catch(() => this.packs.delete(g)); this.packs.set(g, p); }
+    const { b, o, head } = await this.packs.get(g), [s, l, js, jl] = head[k]; return [b.slice(o + s, o + s + l), JSON.parse(new TextDecoder().decode(new Uint8Array(b, o + js, jl)))];
+  }
   async fetchChunk(k) {
     const c = { k, state: 'loading', col: [], meshes: [] }; this.chunks.set(k, c); this.loading++;
-    try { const [bin, js] = await Promise.all([fetch(`${this.base}chunks/${k}.bin`).then(r => r.arrayBuffer()), fetch(`${this.base}chunks/${k}.json`).then(r => r.json())]); if (this.chunks.get(k) === c) { c.job = this.build(c, bin, js); this.jobs.push(c); } }
-    catch (e) { console.warn('chunk failed', k, e); this.chunks.delete(k); } finally { this.loading--; }
+    try { const [bin, js] = await this.chunkFiles(k); if (this.chunks.get(k) === c) { c.job = this.build(c, bin, js); this.jobs.push(c); } }
+    catch (e) { console.warn('chunk failed', k, e); setTimeout(() => this.chunks.delete(k), 3000); } finally { this.loading--; }
   }
   *build(c, bin, js) {
     const [cx, cz] = c.k.split('_').map(Number), S = this.data.chunk, ox = cx * S, oz = cz * S, add = (g, m, cast) => { if (!g) return null; const o = new THREE.Mesh(g, m); o.position.set(ox, 0, oz); o.castShadow = cast; o.receiveShadow = true; o.matrixAutoUpdate = false; o.updateMatrix(); this.scene.add(o); c.meshes.push(o); return o; };

@@ -35,3 +35,4 @@ summary{cursor:pointer;padding:6px 0}dl{display:grid;grid-template-columns:auto 
 @media(max-width:560px){#menu{background:#0b1a1dd9}h1{font-size:36px}#tools button{font-size:12px}#where{max-width:44vw}#street{font-size:17px}}
 @media(max-height:480px){body.touch #mapBtn{top:78px;width:92px;height:92px}body.touch #cluster{top:56px;right:50%;margin-right:-70px;top:auto;bottom:6px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media(max-width:480px){#pad{width:min(170px,calc(100vw - 222px))}#tGas,#tBrake{width:80px}#tBrake,#tHand{right:calc(max(18px,env(safe-area-inset-right)) + 90px)}}
